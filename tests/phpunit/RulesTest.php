@@ -1,0 +1,172 @@
+<?php
+/**
+ * Tests for Rules.
+ *
+ * @package Performant\HeaderFooterCode
+ */
+
+namespace Performant\HeaderFooterCode\Tests;
+
+use Performant\HeaderFooterCode\Rules;
+use WP_UnitTestCase;
+
+/**
+ * SPEC §8 F2's page rules and visitor rule.
+ */
+class RulesTest extends WP_UnitTestCase {
+
+	public function tear_down() {
+		wp_set_current_user( 0 );
+		delete_option( 'show_on_front' );
+		delete_option( 'page_for_posts' );
+		unregister_post_type( 'book' );
+		parent::tear_down();
+	}
+
+	/**
+	 * A snippet as Snippets::printable() returns it, for one rule and audience.
+	 *
+	 * @param string $rule     The page rule.
+	 * @param string $values   The stored rule values.
+	 * @param string $audience The visitor rule.
+	 * @return array<string,string>
+	 */
+	private function snippet( string $rule, string $values = '', string $audience = 'everyone' ): array {
+		return array(
+			'rule'        => $rule,
+			'rule_values' => $values,
+			'audience'    => $audience,
+		);
+	}
+
+	/**
+	 * Does the page rule match the current request?
+	 *
+	 * @param string $rule   The page rule.
+	 * @param string $values The stored rule values.
+	 * @return bool
+	 */
+	private function page_matches( string $rule, string $values = '' ): bool {
+		return Rules::page_matches( $this->snippet( $rule, $values ) );
+	}
+
+	public function test_everywhere_matches_home_post_and_archive() {
+		$post = self::factory()->post->create();
+		$cat  = self::factory()->category->create();
+		foreach ( array( '/', "/?p=$post", "/?cat=$cat" ) as $url ) {
+			$this->go_to( $url );
+			$this->assertTrue( $this->page_matches( 'everywhere' ), $url );
+		}
+	}
+
+	public function test_front_page_matches_home_with_latest_posts_and_with_a_static_front_page() {
+		$this->go_to( '/' );
+		$this->assertTrue( $this->page_matches( 'front_page' ) );
+
+		$post = self::factory()->post->create();
+		$this->go_to( "/?p=$post" );
+		$this->assertFalse( $this->page_matches( 'front_page' ) );
+
+		$front = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $front );
+		$this->go_to( '/' );
+		$this->assertTrue( $this->page_matches( 'front_page' ) );
+	}
+
+	public function test_only_ids_matches_that_page_only() {
+		$page  = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$other = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$this->go_to( "/?page_id=$page" );
+		$this->assertTrue( $this->page_matches( 'only_ids', (string) $page ) );
+		$this->go_to( "/?page_id=$other" );
+		$this->assertFalse( $this->page_matches( 'only_ids', (string) $page ) );
+	}
+
+	public function test_only_ids_matches_the_static_posts_page_as_home() {
+		$posts_page = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_for_posts', $posts_page );
+		$this->go_to( "/?page_id=$posts_page" );
+		$this->assertTrue( is_home() );
+		$this->assertTrue( $this->page_matches( 'only_ids', (string) $posts_page ) );
+	}
+
+	public function test_except_ids_matches_every_other_page_and_not_the_listed_one() {
+		$about = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$other = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$this->go_to( "/?page_id=$about" );
+		$this->assertFalse( $this->page_matches( 'except_ids', (string) $about ) );
+		$this->go_to( "/?page_id=$other" );
+		$this->assertTrue( $this->page_matches( 'except_ids', (string) $about ) );
+	}
+
+	public function test_a_trashed_id_matches_nothing() {
+		$trash = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'trash',
+			)
+		);
+		$this->go_to( "/?page_id=$trash" );
+		$this->assertFalse( $this->page_matches( 'only_ids', (string) $trash ) );
+	}
+
+	public function test_post_types_matches_a_single_post_and_not_a_page() {
+		$post = self::factory()->post->create();
+		$page = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$this->go_to( "/?p=$post" );
+		$this->assertTrue( $this->page_matches( 'post_types', 'post' ) );
+		$this->go_to( "/?page_id=$page" );
+		$this->assertFalse( $this->page_matches( 'post_types', 'post' ) );
+	}
+
+	public function test_post_types_ignores_a_type_that_is_no_longer_registered() {
+		register_post_type( 'book', array( 'public' => true ) );
+		$post = self::factory()->post->create();
+		$book = self::factory()->post->create( array( 'post_type' => 'book' ) );
+
+		$this->go_to( "/?p=$post" );
+		$this->assertTrue( $this->page_matches( 'post_types', 'post,book' ) );
+
+		unregister_post_type( 'book' );
+		$this->go_to( "/?p=$post" );
+		$this->assertTrue( $this->page_matches( 'post_types', 'post,book' ) );
+
+		$this->go_to( "/?p=$book" );
+		$this->assertFalse( $this->page_matches( 'post_types', 'book' ) );
+	}
+
+	public function test_post_types_with_only_unregistered_types_matches_nothing() {
+		$post = self::factory()->post->create();
+		$this->go_to( "/?p=$post" );
+		$this->assertFalse( $this->page_matches( 'post_types', 'no_such_type' ) );
+	}
+
+	public function test_logged_out_matches_only_visitors_who_are_not_logged_in() {
+		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$this->go_to( '/' );
+		$this->assertTrue( Rules::visitor_matches( $this->snippet( 'everywhere', '', 'logged_out' ) ) );
+		wp_set_current_user( $admin );
+		$this->assertFalse( Rules::visitor_matches( $this->snippet( 'everywhere', '', 'logged_out' ) ) );
+		$this->assertTrue( Rules::visitor_matches( $this->snippet( 'everywhere', '', 'everyone' ) ) );
+	}
+
+	public function test_unknown_rule_or_audience_matches_nothing() {
+		$this->go_to( '/' );
+		$this->assertFalse( $this->page_matches( 'sometimes' ) );
+		$this->assertFalse( Rules::visitor_matches( $this->snippet( 'everywhere', '', 'admins' ) ) );
+	}
+
+	public function test_applies_combines_page_and_visitor_and_runs_no_query() {
+		$page = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$this->go_to( "/?page_id=$page" );
+		$snippet = $this->snippet( 'only_ids', (string) $page, 'logged_out' );
+		$this->assertTrue( Rules::applies( $snippet ) );
+
+		$before = $GLOBALS['wpdb']->num_queries;
+		Rules::applies( $snippet );
+		Rules::applies( $this->snippet( 'front_page' ) );
+		$this->assertSame( $before, $GLOBALS['wpdb']->num_queries );
+	}
+}

@@ -1,0 +1,121 @@
+<?php
+/**
+ * Does a snippet's page rule and visitor rule match this request? (SPEC §8 F2)
+ *
+ * @package Performant\HeaderFooterCode
+ */
+
+namespace Performant\HeaderFooterCode;
+
+/**
+ * Pure decisions against the main query. Adds no query: it reads only what WordPress has loaded.
+ */
+final class Rules {
+
+	/**
+	 * Does the snippet's page rule and visitor rule both match this request?
+	 *
+	 * @param array<string,mixed> $snippet Carries rule, rule_values and audience.
+	 * @return bool
+	 */
+	public static function applies( array $snippet ) {
+		return self::page_matches( $snippet ) && self::visitor_matches( $snippet );
+	}
+
+	/**
+	 * Does the snippet's page rule match the main query? An unknown rule matches nothing.
+	 *
+	 * @param array<string,mixed> $snippet Carries rule and rule_values.
+	 * @return bool
+	 */
+	public static function page_matches( array $snippet ) {
+		$rule = isset( $snippet['rule'] ) ? (string) $snippet['rule'] : '';
+		$ids  = self::ids( $snippet );
+
+		if ( 'everywhere' === $rule ) {
+			return true;
+		}
+		if ( 'front_page' === $rule ) {
+			return is_front_page();
+		}
+		if ( 'only_ids' === $rule ) {
+			return self::on_listed_page( $ids );
+		}
+		if ( 'except_ids' === $rule ) {
+			return ! self::on_listed_page( $ids );
+		}
+		if ( 'post_types' === $rule ) {
+			return self::is_listed_post_type( $snippet );
+		}
+		return false;
+	}
+
+	/**
+	 * Does the snippet's visitor rule match this visitor? An unknown audience matches nothing.
+	 *
+	 * @param array<string,mixed> $snippet Carries audience.
+	 * @return bool
+	 */
+	public static function visitor_matches( array $snippet ) {
+		$audience = isset( $snippet['audience'] ) ? (string) $snippet['audience'] : '';
+
+		if ( 'everyone' === $audience ) {
+			return true;
+		}
+		if ( 'logged_out' === $audience ) {
+			return ! is_user_logged_in();
+		}
+		return false;
+	}
+
+	/**
+	 * Is the request one of the listed IDs: a single post or page, or the static posts page as the home page?
+	 *
+	 * @param int[] $ids Positive post IDs.
+	 * @return bool
+	 */
+	private static function on_listed_page( array $ids ) {
+		if ( ! $ids ) {
+			return false;
+		}
+		if ( is_singular() && in_array( (int) get_queried_object_id(), $ids, true ) ) {
+			return true;
+		}
+		return is_home()
+			&& 'page' === get_option( 'show_on_front' )
+			&& in_array( (int) get_option( 'page_for_posts' ), $ids, true );
+	}
+
+	/**
+	 * Is the request a single post of one of the listed post types that still exist?
+	 *
+	 * @param array<string,mixed> $snippet Carries rule_values.
+	 * @return bool
+	 */
+	private static function is_listed_post_type( array $snippet ) {
+		$types = array_values( array_filter( self::split( $snippet ), 'post_type_exists' ) );
+		return $types && is_singular( $types );
+	}
+
+	/**
+	 * The stored IDs, as positive integers. Anything else never matches.
+	 *
+	 * @param array<string,mixed> $snippet Carries rule_values.
+	 * @return int[]
+	 */
+	private static function ids( array $snippet ) {
+		$ids = array_map( 'intval', self::split( $snippet ) );
+		return array_values( array_filter( $ids, static fn( int $id ): bool => $id > 0 ) );
+	}
+
+	/**
+	 * The comma-separated rule values, as a list of strings.
+	 *
+	 * @param array<string,mixed> $snippet Carries rule_values.
+	 * @return string[]
+	 */
+	private static function split( array $snippet ) {
+		$values = isset( $snippet['rule_values'] ) ? (string) $snippet['rule_values'] : '';
+		return '' === $values ? array() : explode( ',', $values );
+	}
+}
