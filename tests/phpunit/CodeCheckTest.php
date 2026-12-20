@@ -1,0 +1,147 @@
+<?php
+/**
+ * Tests for CodeCheck.
+ *
+ * @package Performant\HeaderFooterCode
+ */
+
+namespace Performant\HeaderFooterCode\Tests;
+
+use Performant\HeaderFooterCode\CodeCheck;
+use WP_UnitTestCase;
+
+/**
+ * SPEC §8 F1's checks, warnings and hosts.
+ */
+class CodeCheckTest extends WP_UnitTestCase {
+
+	private const PHP_MSG = 'This code contains PHP (`<?php`). This plugin never runs PHP: remove it, or put PHP code in a child theme or a must-use plugin.';
+	private const BAD     = " has a value this plugin doesn't accept.";
+
+	private function run_check( array $over = array() ): array {
+		return CodeCheck::check( array_merge( array( 'code' => '<b>x</b>' ), $over ) );
+	}
+
+	public function test_php_is_refused_in_any_case() {
+		foreach ( array( '<?PHP phpinfo(); ?>', '<?php', '<?= 1 ?>' ) as $code ) {
+			$r = $this->run_check( array( 'code' => $code ) );
+			$this->assertFalse( $r['ok'] );
+			$this->assertSame( self::PHP_MSG, $r['error'] );
+		}
+		$this->assertTrue( $this->run_check( array( 'code' => '<!-- comment -->' ) )['ok'] );
+	}
+
+	public function test_size_limits() {
+		$r = $this->run_check( array( 'code' => str_repeat( 'a', 32769 ) ) );
+		$this->assertSame( 'This code is 33 KB. The limit is 32 KB.', $r['error'] );
+		$this->assertTrue( $this->run_check( array( 'code' => str_repeat( 'é', 16384 ) ) )['ok'] );
+		$this->assertSame( 'Add some code, or delete this snippet.', $this->run_check( array( 'code' => " \n\t" ) )['error'] );
+	}
+
+	public function test_ids_are_resolved_and_ignored() {
+		$page  = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'draft',
+			)
+		);
+		$trash = self::factory()->post->create( array( 'post_status' => 'trash' ) );
+
+		$r = $this->run_check(
+			array(
+				'rule' => 'only_ids',
+				'ids'  => "$page, 99999, abc",
+			)
+		);
+		$this->assertTrue( $r['ok'] );
+		$this->assertSame( (string) $page, $r['values']['rule_values'] );
+		$this->assertSame( array( '99999', 'abc' ), $r['ignored'] );
+
+		$r = $this->run_check(
+			array(
+				'rule' => 'except_ids',
+				'ids'  => (string) $trash,
+			)
+		);
+		$this->assertSame( 'Enter at least one ID of an existing post or page.', $r['error'] );
+
+		$r = $this->run_check(
+			array(
+				'rule' => 'only_ids',
+				'ids'  => implode( ',', range( 1, 51 ) ),
+			)
+		);
+		$this->assertSame( 'Pages' . self::BAD, $r['error'] );
+	}
+
+	public function test_post_types() {
+		$this->assertSame( 'Tick at least one post type.', $this->run_check( array( 'rule' => 'post_types' ) )['error'] );
+		$r = $this->run_check(
+			array(
+				'rule'       => 'post_types',
+				'post_types' => array( 'nope' ),
+			)
+		);
+		$this->assertSame( 'Pages' . self::BAD, $r['error'] );
+		$r = $this->run_check(
+			array(
+				'rule'       => 'post_types',
+				'post_types' => array_fill( 0, 21, 'post' ),
+			)
+		);
+		$this->assertSame( 'Pages' . self::BAD, $r['error'] );
+		$r = $this->run_check(
+			array(
+				'rule'       => 'post_types',
+				'post_types' => array( 'post', 'page' ),
+			)
+		);
+		$this->assertSame( 'page,post', $r['values']['rule_values'] );
+	}
+
+	public function test_values_outside_their_rule() {
+		$this->assertSame( 'Where' . self::BAD, $this->run_check( array( 'spot' => 'sidebar' ) )['error'] );
+		$this->assertSame( 'Order' . self::BAD, $this->run_check( array( 'priority' => 0 ) )['error'] );
+		$this->assertSame( 'Order' . self::BAD, $this->run_check( array( 'priority' => 1000 ) )['error'] );
+		$this->assertSame( 'Visitors' . self::BAD, $this->run_check( array( 'audience' => 'admins' ) )['error'] );
+		$this->assertSame( 'Title' . self::BAD, $this->run_check( array( 'title' => str_repeat( 'a', 101 ) ) )['error'] );
+		$this->assertSame( 'Title' . self::BAD, $this->run_check( array( 'title' => "bad \xC3\x28" ) )['error'] );
+		$title = str_repeat( 'é', 100 );
+		$this->assertSame( $title, $this->run_check( array( 'title' => $title ) )['values']['title'] );
+		$this->assertSame( 'Untitled snippet', $this->run_check( array( 'title' => '  ' ) )['values']['title'] );
+	}
+
+	public function test_warnings() {
+		$this->assertSame(
+			array( 'This code opens 2 `<script>` tags and closes 1. Check that it was copied whole.' ),
+			CodeCheck::warnings( '<script>a()</script><script>b()' )
+		);
+		$this->assertSame(
+			array( 'This code builds or loads addresses while it runs, so the hosts below may be incomplete.' ),
+			CodeCheck::warnings( '<script>fetch(u)</script>' )
+		);
+		$this->assertSame( array(), CodeCheck::warnings( '<b>x</b>' ) );
+	}
+
+	public function test_hosts() {
+		$ga = '<script async src="https://www.googletagmanager.com/gtag/js?id=G-TEST123"></script>'; // phpcs:ignore WordPress.WP.EnqueuedResources.NonEnqueuedScript -- Test data.
+		$this->assertSame( array( 'www.googletagmanager.com' ), CodeCheck::hosts( $ga ) );
+		$this->assertSame( array( 'cdn.example.com', '203.0.113.5' ), CodeCheck::hosts( '//CDN.Example.com/x.js http://203.0.113.5/p //cdn.example.com/y' ) );
+		$many = '';
+		for ( $i = 1; $i <= 25; $i++ ) {
+			$many .= "//h$i.example.com/ ";
+		}
+		$hosts = CodeCheck::hosts( $many );
+		$this->assertCount( 20, $hosts );
+		$this->assertSame( 'h1.example.com', $hosts[0] );
+	}
+
+	public function test_hosts_line() {
+		$own = wp_parse_url( home_url(), PHP_URL_HOST );
+		$this->assertSame( '', CodeCheck::hosts_line( array() ) );
+		$this->assertSame(
+			"Hosts named in the code (may be incomplete): a.example.com, $own (this site)",
+			CodeCheck::hosts_line( array( 'a.example.com', $own ) )
+		);
+	}
+}
