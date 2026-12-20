@@ -36,3 +36,6 @@ require_once __DIR__ . '/src/Autoloader.php';
 Performant\HeaderFooterCode\Autoloader::register( __DIR__ . '/src' );
 
 add_action( 'plugins_loaded', array( Performant\HeaderFooterCode\Plugin::class, 'boot' ) );
+
+register_activation_hook( __FILE__, array( 'Performant\\HeaderFooterCode\\Lifecycle', 'activate' ) );
+register_deactivation_hook( __FILE__, array( 'Performant\\HeaderFooterCode\\Lifecycle', 'deactivate' ) );

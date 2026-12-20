@@ -1,6 +1,6 @@
 <?php
 /**
- * Uninstall. Nothing is stored yet; each component that stores data adds its cleanup here (SPEC §14).
+ * Uninstall. Lifecycle::uninstall() removes the tables and options; a component that stores more data adds its cleanup there (SPEC §14).
  *
  * @package Performant\HeaderFooterCode
  */
@@ -10,3 +10,8 @@
 if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	exit;
 }
+
+require_once __DIR__ . '/src/Autoloader.php';
+Performant\HeaderFooterCode\Autoloader::register( __DIR__ . '/src' );
+
+Performant\HeaderFooterCode\Lifecycle::uninstall();
