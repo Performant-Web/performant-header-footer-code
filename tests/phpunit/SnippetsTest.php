@@ -211,4 +211,22 @@ class SnippetsTest extends WP_UnitTestCase {
 		remove_action( 'update_option_perfhfc_front', $count );
 		$this->assertSame( 0, $fired, 'An unchanged count must not write the option.' );
 	}
+
+	public function test_counts_gives_on_off_and_on_in_body_open_from_one_query() {
+		$this->assertSame( array( 'on' => 0, 'off' => 0, 'on_body_open' => 0 ), Snippets::counts() );
+
+		$this->add();
+		$this->add( array( 'spot' => 'body_open' ) );
+		$this->add( array( 'spot' => 'body_open' ) );
+		$this->add( array( 'spot' => 'body_open', 'status' => 'off' ) );
+		$this->add( array( 'spot' => 'footer', 'status' => 'off' ) );
+
+		$this->assertSame( array( 'on' => 3, 'off' => 2, 'on_body_open' => 2 ), Snippets::counts() );
+	}
+
+	public function test_at_cap_uses_counts_given_to_it() {
+		add_filter( 'perfhfc_max_snippets', static fn() => 2 );
+		$this->assertTrue( Snippets::at_cap( array( 'on' => 1, 'off' => 1, 'on_body_open' => 0 ) ) );
+		$this->assertFalse( Snippets::at_cap( array( 'on' => 1, 'off' => 0, 'on_body_open' => 0 ) ) );
+	}
 }
