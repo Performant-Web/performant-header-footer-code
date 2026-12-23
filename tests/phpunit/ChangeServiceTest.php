@@ -230,4 +230,89 @@ class ChangeServiceTest extends WP_UnitTestCase {
 		ChangeService::commit( 'edited', $id, $this->values( array( 'code' => 'new' ) ), 1 );
 		$this->assertLessThanOrEqual( 15, $wpdb->num_queries - $before );
 	}
+
+	private function setting( string $action, array $submitted ): array {
+		// The dev site's lab answers pre_wp_mail itself; these tests use the suite's mock mailer.
+		remove_all_filters( 'pre_wp_mail' );
+		return ChangeService::commit_setting( $action, $submitted );
+	}
+
+	public function test_each_setting_action_writes_one_entry() {
+		$admin = get_option( 'admin_email' );
+		$r     = $this->setting( 'alerts_on', array( 'alerts' => true, 'alerts_to' => 'owner@example.test' ) );
+		$this->assertSame( 'saved', $r['status'] );
+		$this->assertSame( 0, $r['id'] );
+		$r = $this->setting( 'alerts_to', array( 'alerts_to' => 'new@example.test' ) );
+		$this->assertSame( 'saved', $r['status'] );
+		$r = $this->setting( 'alerts_off', array( 'alerts' => false ) );
+		$this->assertSame( 'saved', $r['status'] );
+		$r = $this->setting( 'keep_data', array( 'keep_data' => true ) );
+		$this->assertSame( 'saved', $r['status'] );
+
+		$entries = $this->entries();
+		$this->assertCount( 4, $entries );
+		$this->assertSame( array( 'alerts_on', 'alerts_to', 'alerts_off', 'keep_data' ), array_column( $entries, 'action' ) );
+		$this->assertSame( array( '0', '0', '0', '0' ), array_column( $entries, 'snippet_id' ) );
+		$this->assertSame( array( 'alerts,alerts_to', 'alerts_to', 'alerts', 'keep_data' ), array_column( $entries, 'fields' ) );
+		$this->assertSame( array( 'alerts' => false, 'alerts_to' => $admin ), json_decode( $entries[0]['before'], true ) );
+		$this->assertSame( array( 'alerts' => true, 'alerts_to' => 'owner@example.test' ), json_decode( $entries[0]['after'], true ) );
+		$this->assertSame( array( 'alerts' => true, 'alerts_to' => 'new@example.test' ), json_decode( $entries[1]['after'], true ) );
+		$this->assertSame( array( 'alerts' => false, 'alerts_to' => 'new@example.test' ), json_decode( $entries[2]['after'], true ) );
+		$this->assertSame( array( 'keep_data' => false ), json_decode( $entries[3]['before'], true ) );
+		$this->assertSame( array( 'keep_data' => true ), json_decode( $entries[3]['after'], true ) );
+
+		$settings = ChangeService::settings();
+		$this->assertFalse( $settings['alerts'] );
+		$this->assertSame( 'new@example.test', $settings['alerts_to'] );
+		$this->assertTrue( $settings['keep_data'] );
+	}
+
+	public function test_setting_unchanged_and_denied_write_nothing() {
+		$this->assertSame( 'unchanged', $this->setting( 'alerts_off', array( 'alerts' => false ) )['status'] );
+		$this->assertSame( 'unchanged', $this->setting( 'keep_data', array( 'keep_data' => false ) )['status'] );
+		add_filter(
+			'perfhfc_capability',
+			static function () {
+				return 'read';
+			}
+		);
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 'denied', $this->setting( 'alerts_on', array( 'alerts' => true ) )['status'] );
+		$this->assertCount( 0, $this->entries() );
+		$this->assertFalse( ChangeService::settings()['alerts'] );
+	}
+
+	public function test_failed_setting_history_insert_rolls_back_and_sends_nothing() {
+		global $wpdb;
+		reset_phpmailer_instance();
+		add_filter(
+			'query',
+			static function ( $sql ) use ( $wpdb ) {
+				if ( 0 === strpos( ltrim( $sql ), 'INSERT INTO `' . $wpdb->prefix . 'perfhfc_history`' ) ) {
+					return str_replace( $wpdb->prefix . 'perfhfc_history', $wpdb->prefix . 'perfhfc_history_missing', $sql );
+				}
+				return $sql;
+			}
+		);
+		$quiet = $wpdb->suppress_errors( true );
+		$r     = $this->setting( 'alerts_on', array( 'alerts' => true, 'alerts_to' => 'owner@example.test' ) );
+		$wpdb->suppress_errors( $quiet );
+		remove_all_filters( 'query' );
+		$this->assertSame( 'db_error', $r['status'] );
+		wp_cache_flush();
+		$this->assertFalse( ChangeService::settings()['alerts'] );
+		$this->assertCount( 0, $this->entries() );
+		$this->assertCount( 0, tests_retrieve_phpmailer_instance()->mock_sent );
+	}
+
+	public function test_query_budget_with_alerts_on() {
+		global $wpdb;
+		$this->assertSame( 'saved', $this->setting( 'alerts_on', array( 'alerts' => true, 'alerts_to' => 'owner@example.test' ) )['status'] );
+		$this->assertTrue( ChangeService::settings()['alerts'] );
+		reset_phpmailer_instance();
+		$before = $wpdb->num_queries;
+		$this->add();
+		$this->assertLessThanOrEqual( 15, $wpdb->num_queries - $before );
+		$this->assertCount( 1, tests_retrieve_phpmailer_instance()->mock_sent );
+	}
 }
