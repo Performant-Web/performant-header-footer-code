@@ -140,11 +140,12 @@ final class Screen {
 	/**
 	 * The top of both tabs: the status header (F6), the tabs, then the message an action redirected back with.
 	 *
-	 * @param string $current snippets or history.
+	 * @param string                                           $current snippets or history.
+	 * @param array{on: int, off: int, on_body_open: int}|null $counts  Snippets::counts() when the caller has them.
 	 * @return string HTML.
 	 */
-	public static function header( string $current ): string {
-		return '<hr class="wp-header-end">' . Status::render() . self::tabs( $current ) . self::message_notice();
+	public static function header( string $current, ?array $counts = null ): string {
+		return '<hr class="wp-header-end">' . Status::render( '', $counts ) . self::tabs( $current ) . self::message_notice();
 	}
 
 	/**

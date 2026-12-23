@@ -9,6 +9,7 @@ namespace Performant\HeaderFooterCode\Admin;
 
 use Performant\HeaderFooterCode\ChangeService;
 use Performant\HeaderFooterCode\Permissions;
+use Performant\HeaderFooterCode\Status;
 
 /**
  * One job: render these forms. They post to Admin\Actions.
@@ -44,7 +45,24 @@ final class SettingsView {
 		$settings = ChangeService::settings();
 		$can_edit = Permissions::can_edit();
 		return '<h2>Alerts</h2>' . self::alerts( $settings, $can_edit )
-			. '<h2>Keep data</h2>' . self::keep_data( $settings, $can_edit );
+			. '<h2>Keep data</h2>' . self::keep_data( $settings, $can_edit )
+			. self::diagnostics();
+	}
+
+	/**
+	 * The Copy diagnostics block: a read-only textarea to select, and a button WordPress's clipboard script drives.
+	 *
+	 * @return string HTML.
+	 */
+	private static function diagnostics(): string {
+		wp_enqueue_script( 'clipboard' );
+		wp_add_inline_script( 'clipboard', 'document.addEventListener( "DOMContentLoaded", function () { var b = document.getElementById( "perfhfc-copy" ); if ( ! b || ! window.ClipboardJS ) { return; } new ClipboardJS( b ).on( "success", function () { wp.a11y.speak( "Copied." ); } ); } );' );
+		wp_enqueue_script( 'wp-a11y' );
+		return '<h2>Copy diagnostics</h2>'
+			. '<p>' . esc_html( 'Paste this when you ask for help. It holds no code, titles, user names or email addresses.' ) . '</p>'
+			. '<p><label for="perfhfc-diagnostics" class="screen-reader-text">Diagnostics</label>'
+			. '<textarea id="perfhfc-diagnostics" class="large-text code" rows="12" readonly>' . esc_textarea( Status::diagnostics( '' ) ) . '</textarea></p>'
+			. '<p><button type="button" id="perfhfc-copy" class="button" data-clipboard-target="#perfhfc-diagnostics">Copy diagnostics</button></p>';
 	}
 
 	/**

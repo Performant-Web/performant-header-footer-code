@@ -174,6 +174,41 @@ final class Snippets {
 	}
 
 	/**
+	 * Snippet counts by status, spot and page rule, from one GROUP BY query (for the diagnostics).
+	 *
+	 * @return list<array{status: string, spot: string, rule: string, n: int}>
+	 */
+	public static function breakdown(): array {
+		global $wpdb;
+		$rows = self::quietly(
+			static fn() => $wpdb->get_results( 'SELECT status, spot, rule, COUNT(*) AS n FROM ' . self::table() . ' GROUP BY status, spot, rule', ARRAY_A )
+		);
+		$out  = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$out[] = array(
+				'status' => (string) $row['status'],
+				'spot'   => (string) $row['spot'],
+				'rule'   => (string) $row['rule'],
+				'n'      => (int) $row['n'],
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * The code of the snippets that are on, each cut to SHOW_LIMIT bytes (for counting hosts; never shown).
+	 *
+	 * @return string[]
+	 */
+	public static function on_codes(): array {
+		global $wpdb;
+		$codes = self::quietly(
+			static fn() => $wpdb->get_col( 'SELECT LEFT(code, ' . self::SHOW_LIMIT . ') FROM ' . self::table() . " WHERE status = 'on'" )
+		);
+		return is_array( $codes ) ? array_map( 'strval', $codes ) : array();
+	}
+
+	/**
 	 * Whether a new snippet would go over the cap.
 	 *
 	 * @param array{on: int, off: int}|null $counts Counts from counts(), to save the query; null to count now.
