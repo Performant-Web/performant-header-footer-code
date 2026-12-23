@@ -89,4 +89,45 @@ final class History {
 		}
 		return $latest;
 	}
+
+	/**
+	 * Retention (SPEC §8 F3): delete entries older than $days, then the oldest above $max_rows. At most two
+	 * DELETE statements, each LIMIT 5000; what is left goes at the next run.
+	 *
+	 * @param int $days     Age limit in days.
+	 * @param int $max_rows Size limit.
+	 * @return array{by_age: int, by_cap: int, error: string}
+	 */
+	public static function prune( int $days, int $max_rows ): array {
+		global $wpdb;
+		$table  = self::table();
+		$result = array(
+			'by_age' => 0,
+			'by_cap' => 0,
+			'error'  => '',
+		);
+		$quiet  = $wpdb->suppress_errors( true );
+
+		$cutoff = gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS );
+		$done   = $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE created_at < %s ORDER BY id LIMIT 5000", $cutoff ) );
+		if ( false === $done ) {
+			$result['error'] = (string) $wpdb->last_error;
+		} else {
+			$result['by_age'] = (int) $done;
+			// MySQL refuses LIMIT in a subquery of a DELETE on the same table, so the threshold id comes first.
+			$threshold = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} ORDER BY id DESC LIMIT 1 OFFSET %d", $max_rows ) );
+			if ( '' !== (string) $wpdb->last_error ) {
+				$result['error'] = (string) $wpdb->last_error;
+			} elseif ( null !== $threshold ) {
+				$done = $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE id <= %d ORDER BY id LIMIT 5000", (int) $threshold ) );
+				if ( false === $done ) {
+					$result['error'] = (string) $wpdb->last_error;
+				} else {
+					$result['by_cap'] = (int) $done;
+				}
+			}
+		}
+		$wpdb->suppress_errors( $quiet );
+		return $result;
+	}
 }

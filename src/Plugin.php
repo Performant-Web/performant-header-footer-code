@@ -7,6 +7,9 @@
 
 namespace Performant\HeaderFooterCode;
 
+use Performant\HeaderFooterCode\Core\Jobs;
+use Performant\HeaderFooterCode\Jobs\CleanupJob;
+
 /**
  * Wires the components together on plugins_loaded. Components are added as they're built (SPEC §9, ROADMAP).
  */
@@ -30,6 +33,13 @@ final class Plugin {
 
 		Lifecycle::register();
 		Printer::register();
+		Jobs::register(
+			'cleanup',
+			array(
+				'callback'   => array( CleanupJob::class, 'run' ),
+				'time_limit' => 20,
+			)
+		);
 
 		/**
 		 * Fires once the plugin has booted.

@@ -320,6 +320,7 @@ Every amber and red line has a "Learn more" link to the matching guide on perfor
 | Run state: last clean-up (time UTC, rows deleted), last alert error (time and a short reason; never an address or a title) | option `perfhfc_state` (autoload off) | empty | yes unless "Keep data" |
 | Schema version | option `perfhfc_db_version` (autoload on; CORE C12) | set on activation | yes |
 | Daily clean-up | cron event `perfhfc_cleanup` (CORE C5) | scheduled on activation | yes, and on deactivation |
+| Job runner state (CORE C5): `perfhfc_jobs`, `perfhfc_joblock_<job>` | options, autoload off | — | yes, always |
 | Event log (clean-up summaries, alert sends and failures) | CORE C6, 30 days, cap 1,000 | empty | yes, always |
 | Printed snippets cache | object cache group `perfhfc`, key `on`, deleted by every change | — | flushed |
 
