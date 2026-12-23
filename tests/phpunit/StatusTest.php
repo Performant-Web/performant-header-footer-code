@@ -301,4 +301,26 @@ class StatusTest extends WP_UnitTestCase {
 		remove_filter( 'query', $watch );
 		return $count;
 	}
+
+	public function test_alert_failure_line_needs_alerts_on_and_an_error() {
+		$line = 'The last change alert could not be sent: the site\'s email isn\'t working.';
+		update_option( 'perfhfc_state', array( 'alert_error' => array( 'time' => 'x', 'reason' => 'y' ) ) );
+		$this->assertStringNotContainsString( $line, Status::line()['text'] );
+		update_option( 'perfhfc_settings', array( 'alerts' => true ) );
+		$this->assertSame( $line, Status::line()['text'] );
+		$this->assertSame( 'amber', Status::line()['level'] );
+		add_filter( 'perfhfc_max_snippets', static fn() => 1 );
+		$this->add();
+		$this->assertSame( $line, Status::line()['text'], 'it outranks the cap line' );
+		update_option( 'perfhfc_settings', array( 'alerts' => false ) );
+		$this->assertStringNotContainsString( $line, Status::line()['text'] );
+	}
+
+	public function test_the_theme_line_outranks_the_alert_line() {
+		update_option( 'perfhfc_settings', array( 'alerts' => true ) );
+		update_option( 'perfhfc_state', array( 'alert_error' => array( 'time' => 'x', 'reason' => 'y' ) ) );
+		$this->add( array( 'spot' => 'body_open' ) );
+		$this->record_no_body_open( get_stylesheet() );
+		$this->assertSame( self::THEME_ONE, Status::line()['text'] );
+	}
 }

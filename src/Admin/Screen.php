@@ -39,6 +39,10 @@ final class Screen {
 		'already_off' => 'This snippet is already off.',
 		'deleted'     => 'Snippet deleted.',
 		'gone'        => 'This snippet no longer exists.',
+		'alerts_on'   => 'Change alerts are on.',
+		'alerts_off'  => 'Change alerts are off.',
+		'alerts_to'   => 'Alert address saved.',
+		'keep_data'   => 'Saved.',
 	);
 
 	const TRUST = "Only add code from a source you trust. It runs in every visitor's browser on the pages you choose.";
@@ -49,6 +53,22 @@ final class Screen {
 	 * @var string
 	 */
 	private static string $table_error = '';
+
+	/**
+	 * The fields a refused form submitted, for the form to show again.
+	 *
+	 * @var array<string, mixed>
+	 */
+	private static array $kept = array();
+
+	/**
+	 * What a refused form submitted (read once, with the message).
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function kept(): array {
+		return self::$kept;
+	}
 
 	/**
 	 * Hook the menu entry (admin only).
@@ -194,6 +214,7 @@ final class Screen {
 		$failed = get_transient( 'perfhfc_form_' . get_current_user_id() );
 		if ( is_array( $failed ) && isset( $failed['message'] ) ) {
 			delete_transient( 'perfhfc_form_' . get_current_user_id() );
+			self::$kept = is_array( $failed['values'] ?? null ) ? $failed['values'] : array();
 			return self::notice( 'error', '<p>' . esc_html( (string) $failed['message'] ) . '</p>' );
 		}
 		$key = isset( $_GET['perfhfc_msg'] ) ? sanitize_key( wp_unslash( $_GET['perfhfc_msg'] ) ) : '';

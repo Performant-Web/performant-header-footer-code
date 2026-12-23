@@ -31,6 +31,8 @@ final class Actions {
 			add_action( 'admin_post_perfhfc_' . $action, array( self::class, $action ) );
 		}
 		add_action( 'admin_post_perfhfc_open', array( self::class, 'open' ) );
+		add_action( 'admin_post_perfhfc_alerts', array( self::class, 'alerts' ) );
+		add_action( 'admin_post_perfhfc_keep_data', array( self::class, 'keep_data' ) );
 	}
 
 	/**
@@ -67,6 +69,74 @@ final class Actions {
 			default:
 				self::refuse( self::failure( $result ), $input, 'gone' === $result['status'] ? 0 : $id );
 		}
+	}
+
+	/**
+	 * The alert switch and address, and the offer's "No thanks" (F5).
+	 */
+	public static function alerts(): void {
+		self::guard_setting( 'alerts' );
+		if ( isset( $_POST['dismiss'] ) ) {
+			self::dismiss_offer();
+			self::redirect( array() );
+		}
+		$old = ChangeService::settings();
+		$to  = isset( $_POST['alerts_to'] ) ? sanitize_email( wp_unslash( $_POST['alerts_to'] ) ) : '';
+		$on  = ! empty( $_POST['alerts'] );
+		if ( ! is_email( $to ) ) {
+			$typed = isset( $_POST['alerts_to'] ) ? sanitize_text_field( wp_unslash( $_POST['alerts_to'] ) ) : '';
+			self::stash( 'Enter a valid email address.', array( 'alerts_to' => $typed ) );
+			self::redirect( array() );
+		}
+		$action = $on !== $old['alerts'] ? ( $on ? 'alerts_on' : 'alerts_off' ) : 'alerts_to';
+		self::finish_setting( $action, array( 'alerts' => $on, 'alerts_to' => $to ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+	}
+
+	/**
+	 * "Keep snippets and history when the plugin is deleted" (F6).
+	 */
+	public static function keep_data(): void {
+		self::guard_setting( 'keep_data' );
+		self::finish_setting( 'keep_data', array( 'keep_data' => ! empty( $_POST['keep_data'] ) ) );
+	}
+
+	/**
+	 * Nonce, then permission, for the two settings forms (their nonce has no snippet ID).
+	 *
+	 * @param string $action Action without the prefix.
+	 */
+	private static function guard_setting( string $action ): void {
+		self::guard( $action, 0, false );
+	}
+
+	/**
+	 * Commit a setting change and redirect with its message.
+	 *
+	 * @param string               $action    ChangeService setting action.
+	 * @param array<string, mixed> $submitted Values.
+	 */
+	private static function finish_setting( string $action, array $submitted ): void {
+		$result = ChangeService::commit_setting( $action, $submitted );
+		if ( 'db_error' === $result['status'] ) {
+			self::stash( self::failure( $result ), array() );
+			self::redirect( array() );
+		}
+		if ( ! empty( $_POST['offer'] ) ) {
+			self::dismiss_offer();
+		}
+		if ( 'saved' === $result['status'] ) {
+			self::redirect( array( 'perfhfc_msg' => $action ) );
+		}
+		self::redirect( array( 'perfhfc_msg' => 'unchanged' ) );
+	}
+
+	/**
+	 * The offer has been answered: not a change, so no history entry and no email.
+	 */
+	private static function dismiss_offer(): void {
+		$settings                    = ChangeService::settings();
+		$settings['offer_dismissed'] = true;
+		update_option( 'perfhfc_settings', $settings, false );
 	}
 
 	/**

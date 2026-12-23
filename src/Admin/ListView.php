@@ -29,9 +29,12 @@ final class ListView {
 			echo ' <a href="' . esc_url( Screen::url( array( 'view' => 'add' ) ) ) . '" class="page-title-action">Add snippet</a>';
 		}
 		echo Screen::header( 'snippets' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
+		echo SettingsView::offer(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
 		$counts = Snippets::counts();
 		if ( 0 === $counts['on'] + $counts['off'] ) {
-			return; // The status header carries the empty state (F1, F6).
+			// The status header carries the empty state (F1, F6).
+			echo SettingsView::foot(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			return;
 		}
 		self::filters( $status, $counts );
 		$rows   = Snippets::list( $status );
@@ -46,6 +49,7 @@ final class ListView {
 			self::row( $row, $latest[ $row['id'] ] ?? null, $live, $can_edit );
 		}
 		echo '</tbody></table>';
+		echo SettingsView::foot(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 	}
 
 	/**
