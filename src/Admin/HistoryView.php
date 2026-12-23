@@ -8,6 +8,7 @@
 namespace Performant\HeaderFooterCode\Admin;
 
 use Performant\HeaderFooterCode\History;
+use Performant\HeaderFooterCode\Permissions;
 use Performant\HeaderFooterCode\Snippets;
 
 // The tab reads its filter, page and entry from the URL and writes nothing.
@@ -45,6 +46,7 @@ final class HistoryView {
 	public static function render(): void {
 		echo '<hr class="wp-header-end">';
 		echo Screen::tabs( 'history' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped there.
+		echo Screen::message_notice(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
 		$entry = isset( $_GET['entry'] ) ? absint( $_GET['entry'] ) : 0;
 		if ( $entry ) {
 			self::render_code( $entry );
@@ -108,6 +110,11 @@ final class HistoryView {
 		$code   = self::offers_code( $entry )
 			? '<a href="' . esc_url( self::url( array( 'entry' => (int) $entry['id'] ) ) ) . '">Show the code</a>'
 			: '';
+		if ( Permissions::can_edit() && in_array( $action, array( 'added', 'edited', 'on', 'off', 'deleted' ), true ) ) {
+			$id    = (int) $entry['id'];
+			$open  = wp_nonce_url( admin_url( 'admin-post.php?action=perfhfc_open&entry=' . $id ), 'perfhfc_open_' . $id );
+			$code .= ( '' === $code ? '' : ' | ' ) . '<a href="' . esc_url( $open ) . '">Open in the editor</a>';
+		}
 		echo '<tr><td>' . esc_html( self::when( (string) $entry['created_at'] ) ) . '</td>';
 		echo '<td>' . esc_html( (string) $entry['user_login'] ) . '</td>';
 		echo '<td class="perfhfc-action">' . esc_html( self::LABELS[ $action ] ?? $action ) . '</td>';
@@ -235,7 +242,7 @@ final class HistoryView {
 	 * @param string $created_at DATETIME in UTC.
 	 * @return string
 	 */
-	private static function when( string $created_at ): string {
+	public static function when( string $created_at ): string {
 		$time = strtotime( $created_at . ' UTC' );
 		return false === $time ? $created_at : (string) wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $time );
 	}

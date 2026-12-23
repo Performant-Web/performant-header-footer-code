@@ -46,4 +46,20 @@ test.describe( 'The History tab (F3)', () => {
 		await expect( diff.locator( '.diff-deletedline' ) ).toContainText( 'G-TEST123' );
 		await expect( diff.locator( '.diff-addedline' ) ).toContainText( 'G-HISTORY9' );
 	} );
+
+	test( 'Open in the editor fills the earlier code, and Save makes a new Edited line', async ( { page } ) => {
+		await page.goto( `${ SCREEN }&tab=history` );
+		const added = page.locator( 'table.widefat tbody tr', { hasText: 'Added' } ).filter( { hasText: 'Fixture GA tag' } ).first();
+		await added.getByRole( 'link', { name: 'Open in the editor' } ).click();
+		await expect( page.locator( '#perfhfc-trust' ) ).toBeVisible();
+		await expect( page.locator( '[data-perfhfc-notice]' ) ).toContainText( 'Nothing changes until you save.' );
+		await expect( page.locator( '#perfhfc-code' ) ).toHaveValue( /G-TEST123/ );
+		await page.getByRole( 'button', { name: 'Save snippet' } ).click();
+		await expect( page.locator( '[data-perfhfc-notice]' ) ).toContainText( 'Snippet saved.' );
+		await page.getByRole( 'link', { name: 'History', exact: true } ).click();
+		const line = page.locator( 'table.widefat tbody tr' ).first();
+		await expect( line ).toContainText( 'Edited' );
+		await expect( line ).toContainText( 'admin' );
+		await expect( line.locator( 'td' ).nth( 4 ) ).toContainText( 'code' );
+	} );
 } );

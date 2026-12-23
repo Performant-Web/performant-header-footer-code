@@ -12,7 +12,7 @@ import { testsCli } from '../utils/debug-log';
 // own nonce for an action (`nonce_for`).
 const REST: string[] = [];
 const AJAX: string[] = [];
-const ADMIN_POST: string[] = [ 'admin_post_perfhfc_delete', 'admin_post_perfhfc_off', 'admin_post_perfhfc_on', 'admin_post_perfhfc_save' ];
+const ADMIN_POST: string[] = [ 'admin_post_perfhfc_delete', 'admin_post_perfhfc_off', 'admin_post_perfhfc_on', 'admin_post_perfhfc_open', 'admin_post_perfhfc_save' ];
 const ACTIONS = [ 'save', 'on', 'off', 'delete' ];
 
 type Probe = { ajax: string[]; admin_post: string[]; rest: string[]; nonce: string };

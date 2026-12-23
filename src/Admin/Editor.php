@@ -34,7 +34,10 @@ final class Editor {
 	 */
 	public static function render( int $id ): void {
 		$refused = self::refused();
-		if ( $refused ) {
+		if ( $refused && '' !== $refused['notice'] ) {
+			echo Screen::notice( 'info', '<p>' . esc_html( $refused['notice'] ) . '</p>' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		}
+		if ( $refused && '' !== $refused['message'] ) {
 			echo Screen::notice( 'error', '<p>' . esc_html( $refused['message'] ) . '</p>' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		}
 		$snippet = $id ? Snippets::get( $id ) : null;
@@ -50,14 +53,24 @@ final class Editor {
 			echo '<p>' . esc_html( sprintf( '%d snippets is the limit.', Snippets::max() ) ) . ' Raise it with the <code>perfhfc_max_snippets</code> filter.</p>';
 			return;
 		}
-		$values = $refused ? array_merge( self::defaults(), $refused['values'] ) : ( $snippet ? self::from_row( $snippet ) : self::defaults() );
-		self::form( $id, $snippet ? (int) $snippet['revision'] : 0, $values );
+		$revision = $snippet ? (int) $snippet['revision'] : 0;
+		$values   = $snippet ? self::from_row( $snippet ) : self::defaults();
+		if ( $refused ) {
+			$given = $refused['values'];
+			if ( isset( $given['rule_values'] ) || isset( $given['revision'] ) ) {
+				// Opened from the history: stored shape, at the revision the snippet has now.
+				$revision = (int) ( $given['revision'] ?? $revision );
+				$given    = self::from_row( $given + array( 'rule_values' => '' ) + self::defaults() );
+			}
+			$values = array_merge( self::defaults(), $given );
+		}
+		self::form( $id, $revision, $values );
 	}
 
 	/**
 	 * The refused save Admin\Actions left for this user, read once.
 	 *
-	 * @return array{values: array<string, mixed>, message: string}|null
+	 * @return array{values: array<string, mixed>, message: string, notice: string}|null
 	 */
 	private static function refused(): ?array {
 		$key  = 'perfhfc_form_' . get_current_user_id();
@@ -69,6 +82,7 @@ final class Editor {
 		return array(
 			'values'  => is_array( $form['values'] ?? null ) ? $form['values'] : array(),
 			'message' => (string) ( $form['message'] ?? '' ),
+			'notice'  => (string) ( $form['notice'] ?? '' ),
 		);
 	}
 

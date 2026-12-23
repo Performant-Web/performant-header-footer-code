@@ -169,9 +169,9 @@ class HistoryTabTest extends WP_UnitTestCase {
 		$this->lifecycle();
 		$html = $this->render( array( 'tab' => 'history' ) );
 		foreach ( array( 'added', 'edited', 'deleted' ) as $action ) {
-			$this->assertStringContainsString( 'entry=' . $this->entry_id( $action ), $html );
+			$this->assertMatchesRegularExpression( '/tab=history(&#038;|&amp;|&)entry=' . $this->entry_id( $action ) . '"/', $html );
 		}
-		$this->assertStringNotContainsString( 'entry=' . $this->entry_id( 'off' ), $html );
+		$this->assertDoesNotMatchRegularExpression( '/tab=history(&#038;|&amp;|&)entry=' . $this->entry_id( 'off' ) . '"/', $html );
 		$this->assertSame( 3, substr_count( $html, 'Show the code' ) );
 	}
 
