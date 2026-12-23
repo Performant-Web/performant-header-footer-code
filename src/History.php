@@ -147,6 +147,74 @@ final class History {
 	}
 
 	/**
+	 * What "Open in the editor" needs from one entry (SPEC §8 F3): the snippet's values at that change,
+	 * or why they can't be opened. Reads the entry once, guarded like list(), so a tampered one is never
+	 * loaded in full. Writes nothing.
+	 *
+	 * @param int $history_id Entry ID.
+	 * @return array<string, mixed> `ok` true with `snippet_id`, `values` and the entry's `action`,
+	 *                              `user_login` and `created_at`; or `ok` false with `reason`:
+	 *                              missing, incomplete or too_big.
+	 */
+	public static function open_values( int $history_id ): array {
+		global $wpdb;
+		$table = self::table();
+		$quiet = $wpdb->suppress_errors( true );
+		$row   = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT id, snippet_id, action, user_login, created_at, LENGTH(`before`) AS before_len, LENGTH(`after`) AS after_len, '
+				. self::guarded( 'before' ) . ', ' . self::guarded( 'after' ) . " FROM {$table} WHERE id = %d",
+				$history_id
+			),
+			ARRAY_A
+		);
+		$wpdb->suppress_errors( $quiet );
+		if ( ! is_array( $row ) ) {
+			return array(
+				'ok'     => false,
+				'reason' => 'missing',
+			);
+		}
+		$side = 'deleted' === $row['action'] ? 'before' : 'after';
+		if ( ! in_array( $row['action'], array( 'added', 'edited', 'on', 'off', 'deleted' ), true ) ) {
+			return self::refusal( 'incomplete' );
+		}
+		if ( (int) $row[ $side . '_len' ] > 70000 ) {
+			return self::refusal( 'too_big' );
+		}
+		$decoded = self::side( $row[ $side ] );
+		if ( null === $decoded || ! isset( $decoded['code'] ) || ! is_string( $decoded['code'] ) ) {
+			return self::refusal( 'incomplete' );
+		}
+		if ( strlen( $decoded['code'] ) > 32768 ) {
+			return self::refusal( 'too_big' );
+		}
+		$keys   = array( 'title', 'code', 'spot', 'rule', 'rule_values', 'audience', 'priority', 'status' );
+		$values = array_filter( array_intersect_key( $decoded, array_flip( $keys ) ), 'is_scalar' );
+		return array(
+			'ok'         => true,
+			'snippet_id' => (int) $row['snippet_id'],
+			'values'     => $values,
+			'action'     => (string) $row['action'],
+			'user_login' => (string) $row['user_login'],
+			'created_at' => (string) $row['created_at'],
+		);
+	}
+
+	/**
+	 * A refused open_values() result.
+	 *
+	 * @param string $reason incomplete or too_big.
+	 * @return array{ok: false, reason: string}
+	 */
+	private static function refusal( string $reason ): array {
+		return array(
+			'ok'     => false,
+			'reason' => $reason,
+		);
+	}
+
+	/**
 	 * The deleted snippets that still have entries, for the History filter: "Deleted: <title>", the title from
 	 * each one's newest `deleted` entry. One query.
 	 *

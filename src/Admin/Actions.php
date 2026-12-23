@@ -9,6 +9,7 @@ namespace Performant\HeaderFooterCode\Admin;
 
 use Performant\HeaderFooterCode\ChangeService;
 use Performant\HeaderFooterCode\CodeCheck;
+use Performant\HeaderFooterCode\History;
 use Performant\HeaderFooterCode\Permissions;
 use Performant\HeaderFooterCode\Snippets;
 
@@ -29,6 +30,7 @@ final class Actions {
 		foreach ( self::ACTIONS as $action ) {
 			add_action( 'admin_post_perfhfc_' . $action, array( self::class, $action ) );
 		}
+		add_action( 'admin_post_perfhfc_open', array( self::class, 'open' ) );
 	}
 
 	/**
@@ -65,6 +67,62 @@ final class Actions {
 			default:
 				self::refuse( self::failure( $result ), $input, 'gone' === $result['status'] ? 0 : $id );
 		}
+	}
+
+	/**
+	 * Open in the editor (a GET): fill the editor from a history entry. Writes nothing; Save does the rest.
+	 */
+	public static function open(): void {
+		$entry = isset( $_GET['entry'] ) ? absint( $_GET['entry'] ) : 0;
+		check_admin_referer( 'perfhfc_open_' . $entry );
+		if ( ! Permissions::can_edit() ) {
+			wp_die( esc_html( "You can't change snippets on this site." ), '', array( 'response' => 403 ) );
+		}
+		$open = History::open_values( $entry );
+		if ( ! $open['ok'] ) {
+			$messages = array(
+				'incomplete' => "This version can't be opened: its record is incomplete.",
+				'too_big'    => "This version can't be opened: its code is over the 32 KB limit.",
+				'missing'    => 'This change is no longer in the history.',
+			);
+			self::stash( $messages[ $open['reason'] ] ?? $messages['incomplete'], array() );
+			wp_safe_redirect( Screen::url( array( 'tab' => 'history' ) ) );
+			exit;
+		}
+		$snippet = Snippets::get( (int) $open['snippet_id'] );
+		$values  = $open['values'];
+		$notice  = sprintf(
+			'This is the version from %s (%s by %s). Nothing changes until you save.',
+			HistoryView::when( $open['created_at'] ),
+			strtolower( HistoryView::LABELS[ $open['action'] ] ?? $open['action'] ),
+			$open['user_login']
+		);
+		if ( $snippet ) {
+			$values += array(
+				'id'       => (int) $snippet['id'],
+				'revision' => (int) $snippet['revision'],
+			);
+			$args    = array(
+				'view' => 'edit',
+				'id'   => (int) $snippet['id'],
+			);
+		} else {
+			$values = array(
+				'id'       => 0,
+				'revision' => 0,
+				'status'   => 'off',
+			) + $values;
+			$args   = array( 'view' => 'add' );
+		}
+		set_transient(
+			'perfhfc_form_' . get_current_user_id(),
+			array(
+				'values' => $values,
+				'notice' => $notice,
+			),
+			60
+		);
+		self::redirect( $args );
 	}
 
 	/**
