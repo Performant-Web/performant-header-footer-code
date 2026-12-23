@@ -61,6 +61,9 @@ final class Printer {
 		foreach ( array_keys( self::$rows ) as $spot ) {
 			add_action( self::SPOTS[ $spot ][0], self::printer( $spot ), self::priority( $spot ) );
 		}
+		if ( isset( self::$rows['body_open'] ) ) {
+			ThemeSupport::watch();
+		}
 	}
 
 	/**
