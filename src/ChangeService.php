@@ -18,6 +18,8 @@ final class ChangeService {
 
 	const ACTIONS = array( 'added', 'edited', 'on', 'off', 'deleted' );
 
+	const SETTING_ACTIONS = array( 'alerts_on', 'alerts_off', 'alerts_to', 'keep_data' );
+
 	/**
 	 * Make one change.
 	 *
@@ -44,10 +46,11 @@ final class ChangeService {
 
 		global $wpdb;
 		$wpdb->query( 'START TRANSACTION' );
-		$result = self::run( $action, $id, $values, $revision, $source, $result );
+		$changed = array();
+		$result  = self::run( $action, $id, $values, $revision, $source, $result, $changed );
 		if ( 'saved' === $result['status'] ) {
 			$wpdb->query( 'COMMIT' );
-			self::after_commit( $action, $result );
+			self::after_commit( $action, $result, $changed );
 			return $result;
 		}
 		$wpdb->query( 'ROLLBACK' );
@@ -76,9 +79,10 @@ final class ChangeService {
 	 * @param int|null             $revision Form revision.
 	 * @param string               $source   Source.
 	 * @param array<string, mixed> $result   Result so far.
+	 * @param array<mixed>         $changed  Set to the entry's after (before for `deleted`), for the alert.
 	 * @return array<string, mixed> The result; status `saved` only when everything was written.
 	 */
-	private static function run( string $action, int $id, array $values, ?int $revision, string $source, array $result ): array {
+	private static function run( string $action, int $id, array $values, ?int $revision, string $source, array $result, array &$changed ): array {
 		global $wpdb;
 		$row = null;
 		if ( 'added' !== $action ) {
@@ -113,6 +117,7 @@ final class ChangeService {
 		}
 		$result['status']     = 'saved';
 		$result['history_id'] = $history_id;
+		$changed              = (array) ( 'deleted' === $action ? $plan['before'] : $plan['after'] );
 		return $result;
 	}
 
@@ -253,14 +258,119 @@ final class ChangeService {
 	}
 
 	/**
-	 * Recount, clear the cache, announce the change.
+	 * Recount, clear the cache, announce the change, send the alert.
 	 *
-	 * @param string               $action Action.
-	 * @param array<string, mixed> $result Result.
+	 * @param string               $action  Action.
+	 * @param array<string, mixed> $result  Result.
+	 * @param array<mixed>         $changed The snippet's values for the alert.
 	 */
-	private static function after_commit( string $action, array $result ): void {
+	private static function after_commit( string $action, array $result, array $changed ): void {
 		Snippets::recount_front();
 		wp_cache_delete( 'on', 'perfhfc' );
 		do_action( 'perfhfc_changed', $action, $result['id'], $result['history_id'] );
+		$settings = self::settings();
+		Alerts::after_change( $action, $changed, $settings, $settings, $result['history_id'] );
+	}
+
+	/**
+	 * The plugin's settings over their defaults (F5, "Keep data"), in one option read.
+	 *
+	 * @return array{alerts: bool, alerts_to: string, offer_dismissed: bool, keep_data: bool}
+	 */
+	public static function settings(): array {
+		$stored   = get_option( 'perfhfc_settings', array() );
+		$settings = array_merge(
+			array(
+				'alerts'          => false,
+				'alerts_to'       => (string) get_option( 'admin_email' ),
+				'offer_dismissed' => false,
+				'keep_data'       => false,
+			),
+			is_array( $stored ) ? $stored : array()
+		);
+		return array(
+			'alerts'          => (bool) $settings['alerts'],
+			'alerts_to'       => (string) $settings['alerts_to'],
+			'offer_dismissed' => (bool) $settings['offer_dismissed'],
+			'keep_data'       => (bool) $settings['keep_data'],
+		);
+	}
+
+	/**
+	 * Change the alert settings or "Keep data", with one history entry, in one transaction (F1 "Commit", F5).
+	 *
+	 * @param string               $action    alerts_on, alerts_off, alerts_to or keep_data.
+	 * @param array<string, mixed> $submitted `alerts` and `alerts_to`, or `keep_data`.
+	 * @param string               $source    screen or cli.
+	 * @return array<string, mixed> status (saved, unchanged, invalid, denied, db_error), id, history_id, error.
+	 */
+	public static function commit_setting( string $action, array $submitted, string $source = 'screen' ): array {
+		$result = array(
+			'status'     => 'denied',
+			'id'         => 0,
+			'history_id' => 0,
+			'error'      => '',
+		);
+		if ( ! in_array( $action, self::SETTING_ACTIONS, true ) || ! Permissions::can_edit() ) {
+			return $result;
+		}
+		$old  = self::settings();
+		$diff = self::setting_diff( $action, $submitted, $old );
+		if ( null === $diff ) {
+			$result['status'] = 'invalid';
+			return $result;
+		}
+		if ( ! $diff ) {
+			$result['status'] = 'unchanged';
+			return $result;
+		}
+		$merged = array_merge( $old, $diff );
+		$keys   = array_flip( 'keep_data' === $action ? array( 'keep_data' ) : array( 'alerts', 'alerts_to' ) );
+		$plan   = array(
+			'fields' => array_keys( $diff ),
+			'before' => array_intersect_key( $old, $keys ),
+			'after'  => array_intersect_key( $merged, $keys ),
+		);
+
+		global $wpdb;
+		$wpdb->query( 'START TRANSACTION' );
+		$history_id = update_option( 'perfhfc_settings', $merged, false ) ? History::insert( self::entry( $action, 0, $plan, $source ) ) : 0;
+		if ( ! $history_id ) {
+			$error = $wpdb->last_error;
+			$wpdb->query( 'ROLLBACK' );
+			wp_cache_delete( 'perfhfc_settings', 'options' );
+			return self::failed( $result, $error );
+		}
+		$wpdb->query( 'COMMIT' );
+		$result['status']     = 'saved';
+		$result['history_id'] = $history_id;
+		do_action( 'perfhfc_changed', $action, 0, $history_id );
+		Alerts::after_change( $action, array(), $old, $merged, $history_id );
+		return $result;
+	}
+
+	/**
+	 * The settings this action changes, cast; null for an address that is not an email address.
+	 *
+	 * @param string               $action    Setting action.
+	 * @param array<string, mixed> $submitted Submitted values.
+	 * @param array<string, mixed> $old       Current settings.
+	 * @return array<string, mixed>|null
+	 */
+	private static function setting_diff( string $action, array $submitted, array $old ): ?array {
+		$wanted = array();
+		if ( 'keep_data' === $action ) {
+			$wanted['keep_data'] = (bool) ( $submitted['keep_data'] ?? $old['keep_data'] );
+		} else {
+			$wanted['alerts'] = (bool) ( $submitted['alerts'] ?? $old['alerts'] );
+			if ( array_key_exists( 'alerts_to', $submitted ) ) {
+				$to = trim( (string) $submitted['alerts_to'] );
+				if ( ! is_email( $to ) ) {
+					return null;
+				}
+				$wanted['alerts_to'] = $to;
+			}
+		}
+		return array_filter( $wanted, static fn( $value, $key ) => $value !== $old[ $key ], ARRAY_FILTER_USE_BOTH );
 	}
 }
