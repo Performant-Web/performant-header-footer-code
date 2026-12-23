@@ -1,0 +1,6 @@
+/*
+Theme Name: Lab: no wp_body_open
+Description: A test-only classic theme that never calls wp_body_open() (SPEC §12, F2).
+Version: 1.0
+Text Domain: perfhfc-lab
+*/
