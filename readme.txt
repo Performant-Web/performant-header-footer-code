@@ -13,7 +13,13 @@ Add tracking and verification tags to your site's head, body or footer. Never ru
 
 Performant Header Footer Code is in development and not yet released.
 
+= For developers =
+
+* `perfhfc_print( bool $print, array $snippet )`: return false to stop a snippet from printing on this request. It can only stop one: it is offered only the snippets whose rules apply, and it cannot change the code.
+* `perfhfc_hook_priority( int $priority, string $spot )`: the priority of a spot's printer (`head` and `body_open` 1, `footer` 100). A value that is not an integer is ignored.
+
 == Changelog ==
 
 = 0.1.0 =
 * In development.
+* Snippets that are on print on the front end where their rules apply: in the head, right after the body opens, or in the footer, each exactly as typed followed by a line break.
