@@ -1,6 +1,8 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import { securityProbe } from '../utils/debug-log';
 import { setPluginStatus } from '../utils/main-flow';
+import { submitLoginForm } from '../utils/login';
+import { testsCli } from '../utils/debug-log';
 
 // Org pain suite, security (QUALITY §3, SPEC §13): every entry point of ours refuses anonymous users,
 // subscribers and requests without a valid nonce, and nothing changes. An empty plugin has none. The
@@ -10,7 +12,8 @@ import { setPluginStatus } from '../utils/main-flow';
 // own nonce for an action (`nonce_for`).
 const REST: string[] = [];
 const AJAX: string[] = [];
-const ADMIN_POST: string[] = [];
+const ADMIN_POST: string[] = [ 'admin_post_perfhfc_delete', 'admin_post_perfhfc_off', 'admin_post_perfhfc_on', 'admin_post_perfhfc_save' ];
+const ACTIONS = [ 'save', 'on', 'off', 'delete' ];
 
 type Probe = { ajax: string[]; admin_post: string[]; rest: string[]; nonce: string };
 
@@ -21,6 +24,43 @@ test.describe( 'Org pain suite: our entry points', () => {
 	} );
 
 	test.afterAll( () => securityProbe( 'off' ) );
+
+	test( 'admin-post actions refuse anonymous users, subscribers and bad nonces, and change nothing', async ( { page, browser, requestUtils } ) => {
+		const snapshot = () => testsCli( `wp eval 'global $wpdb; echo $wpdb->get_var( "SELECT COUNT(*) FROM " . Performant\\HeaderFooterCode\\Snippets::table() ) . "/" . $wpdb->get_var( "SELECT COUNT(*) FROM " . Performant\\HeaderFooterCode\\History::table() );'` ).trim().split( '\n' ).pop();
+		const before = snapshot();
+		const form = ( action: string, nonce?: string ) => ( {
+			form: { action: `perfhfc_${ action }`, id: '1', code: '<b>x</b>', title: 'x', ...( nonce === undefined ? {} : { _wpnonce: nonce } ) },
+			maxRedirects: 0,
+		} );
+
+		const anonymous = await browser.newContext( { storageState: { cookies: [], origins: [] } } );
+		for ( const action of ACTIONS ) {
+			const response = await anonymous.request.post( '/wp-admin/admin-post.php', form( action ) );
+			expect( response.status(), `anonymous ${ action }` ).toBe( 400 );
+		}
+		await anonymous.close();
+
+		const login = `sub${ Date.now() }`;
+		await requestUtils.createUser( { username: login, email: `${ login }@example.test`, password: 'subscriber-pass', roles: [ 'subscriber' ] } );
+		const context = await browser.newContext( { storageState: { cookies: [], origins: [] } } );
+		await submitLoginForm( await context.newPage(), login, 'subscriber-pass' );
+		for ( const action of ACTIONS ) {
+			const probe = await context.request.get( `/wp-admin/admin-ajax.php?action=e2e_security_probe&nonce_for=perfhfc_${ action }_1` );
+			const { nonce } = ( await probe.json() ) as Probe;
+			const response = await context.request.post( '/wp-admin/admin-post.php', form( action, nonce ) );
+			expect( response.status(), `subscriber ${ action }` ).toBe( 403 );
+		}
+		await context.close();
+		testsCli( `wp user delete ${ login } --yes` );
+
+		for ( const action of ACTIONS ) {
+			for ( const nonce of [ undefined, 'wrong' ] ) {
+				const response = await page.request.post( '/wp-admin/admin-post.php', form( action, nonce ) );
+				expect( response.status(), `administrator ${ action } with nonce ${ nonce }` ).toBe( 403 );
+			}
+		}
+		expect( snapshot(), 'nothing changed' ).toBe( before );
+	} );
 
 	test( 'are the ones this spec checks', async ( { page } ) => {
 		const response = await page.request.get( '/wp-admin/admin-ajax.php?action=e2e_security_probe' );

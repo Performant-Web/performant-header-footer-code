@@ -156,6 +156,7 @@ final class Lifecycle {
 		$keep     = is_array( $settings ) && ! empty( $settings['keep_data'] );
 
 		self::clear_cron();
+		self::delete_form_transients();
 		if ( $keep ) {
 			delete_option( 'perfhfc_front' );
 			delete_option( 'perfhfc_db_version' );
@@ -176,6 +177,18 @@ final class Lifecycle {
 			wp_cache_flush_group( 'perfhfc' );
 		} else {
 			wp_cache_delete( 'on', 'perfhfc' );
+		}
+	}
+
+	/**
+	 * Delete the per-user form transients (a refused save's message and fields) and their timeouts.
+	 */
+	private static function delete_form_transients(): void {
+		global $wpdb;
+		$like = $wpdb->esc_like( '_transient_perfhfc_form_' ) . '%';
+		$time = $wpdb->esc_like( '_transient_timeout_perfhfc_form_' ) . '%';
+		foreach ( $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $like, $time ) ) as $name ) {
+			delete_option( $name );
 		}
 	}
 

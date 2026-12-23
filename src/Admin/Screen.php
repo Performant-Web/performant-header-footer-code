@@ -159,6 +159,11 @@ final class Screen {
 	 * @return string HTML.
 	 */
 	public static function message_notice(): string {
+		$failed = get_transient( 'perfhfc_form_' . get_current_user_id() );
+		if ( is_array( $failed ) && isset( $failed['message'] ) ) {
+			delete_transient( 'perfhfc_form_' . get_current_user_id() );
+			return self::notice( 'error', '<p>' . esc_html( (string) $failed['message'] ) . '</p>' );
+		}
 		$key = isset( $_GET['perfhfc_msg'] ) ? sanitize_key( wp_unslash( $_GET['perfhfc_msg'] ) ) : '';
 		if ( ! isset( self::MESSAGES[ $key ] ) ) {
 			return '';
