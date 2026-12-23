@@ -28,6 +28,7 @@ Yes, `wp performant-hfc` has four: `list` (snippets, with `--status` and `--form
 
 = 0.1.0 =
 * In development.
+* Privacy: WordPress's Export and Erase Personal Data tools now cover the change history (who made each change, and change-alert addresses), and the plugin suggests privacy-policy text. Erasing changes no snippet.
 * Copy diagnostics at the foot of the Snippets tab, and the same lines in Site Health → Info: versions, counts, settings and the last 20 event-log lines. No code, titles, user names or email addresses. Nothing is sent anywhere.
 * WP-CLI: `wp performant-hfc list`, `show`, `off` and `history`. No command adds or changes code.
 * Snippets that are on print on the front end where their rules apply: in the head, right after the body opens, or in the footer, each exactly as typed followed by a line break.
