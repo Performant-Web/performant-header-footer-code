@@ -434,7 +434,7 @@ Edge cases to test, each with its expected result: code with multibyte character
 
 1. **Which core entry points fire `wp_head` outside the template loader?** Must never 3 names `wp-signup.php` and `wp-activate.php`; the customizer preview prints (it shows the front end). *The developer checks core's files on the 6.8 floor and the newest release for other callers of `wp_head()`, `wp_body_open()` and `wp_footer()`, adds each to `Context` and to `ContextTest`; milestone 1.*
 
-   *Answer (core 7.2, `wp-includes`, `wp-admin` and the root files; the 6.8 floor was not re-checked, since the dev stack ran one image): besides `template-loader.php`, `wp-signup.php` and `wp-activate.php` (`get_header()`/`get_footer()`), `wp-includes/theme-compat/{header,footer}.php` and `template-canvas.php` (the normal theme paths), `theme-compat/embed.php` (embeds), `rest-api/endpoints/class-wp-rest-widget-types-controller.php` (REST), and `blocks/legacy-widget.php`, which prints `wp_head()` and `wp_footer()` on `init` for `/?legacy-widget-preview=…` (the widgets editor). `Context` refuses the last one too.*
+   *Answer (core 6.8.3, the floor, and 7.2, `wp-includes`, `wp-admin` and the root files; the two lists are identical, so `Context` needed nothing new for the floor): besides `template-loader.php`, `wp-signup.php` and `wp-activate.php` (`get_header()`/`get_footer()`), `wp-includes/theme-compat/{header,footer}.php` and `template-canvas.php` (the normal theme paths), `theme-compat/embed.php` (embeds), `rest-api/endpoints/class-wp-rest-widget-types-controller.php` (REST), and `blocks/legacy-widget.php`, which prints `wp_head()` and `wp_footer()` on `init` for `/?legacy-widget-preview=…` (the widgets editor). `Context` refuses the last one too.*
 
 ## 16. Sources
 
