@@ -138,12 +138,36 @@ final class Snippets {
 	}
 
 	/**
+	 * The `on`, `off` and `on`-in-`body_open` counts from one GROUP BY query, for the status header.
+	 *
+	 * @return array{on: int, off: int, on_body_open: int}
+	 */
+	public static function counts(): array {
+		global $wpdb;
+		$counts = array( 'on' => 0, 'off' => 0, 'on_body_open' => 0 ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$rows   = self::quietly(
+			static fn() => $wpdb->get_results( 'SELECT status, spot, COUNT(*) AS n FROM ' . self::table() . ' GROUP BY status, spot', ARRAY_A )
+		);
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			if ( isset( $counts[ $row['status'] ] ) ) {
+				$counts[ $row['status'] ] += (int) $row['n'];
+			}
+			if ( 'on' === $row['status'] && 'body_open' === $row['spot'] ) {
+				$counts['on_body_open'] += (int) $row['n'];
+			}
+		}
+		return $counts;
+	}
+
+	/**
 	 * Whether a new snippet would go over the cap.
 	 *
+	 * @param array{on: int, off: int}|null $counts Counts from counts(), to save the query; null to count now.
 	 * @return bool
 	 */
-	public static function at_cap(): bool {
-		return self::count() >= self::max();
+	public static function at_cap( ?array $counts = null ): bool {
+		$total = null === $counts ? self::count() : $counts['on'] + $counts['off'];
+		return $total >= self::max();
 	}
 
 	/**
