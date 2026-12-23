@@ -33,6 +33,9 @@ final class Plugin {
 
 		Lifecycle::register();
 		Printer::register();
+		if ( is_admin() ) {
+			Admin\Screen::register();
+		}
 		Jobs::register(
 			'cleanup',
 			array(

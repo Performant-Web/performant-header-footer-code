@@ -1,0 +1,215 @@
+<?php
+/**
+ * Tests for the screen's Snippets list and editor (SPEC §8 F1, F6).
+ *
+ * @package Performant\HeaderFooterCode
+ */
+
+namespace Performant\HeaderFooterCode\Tests;
+
+use Performant\HeaderFooterCode\Admin\Screen;
+use Performant\HeaderFooterCode\History;
+use Performant\HeaderFooterCode\Lifecycle;
+use Performant\HeaderFooterCode\Snippets;
+use WP_UnitTestCase;
+use WPDieException;
+
+// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.Security.NonceVerification, WordPress.Arrays.ArrayDeclarationSpacing, WordPress.WP.EnqueuedResources
+
+/**
+ * Renders Admin\Screen with output buffering.
+ */
+class ScreenTest extends WP_UnitTestCase {
+
+	public function set_up() {
+		parent::set_up();
+		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+		$this->wipe();
+		Lifecycle::activate();
+		$_GET = array();
+	}
+
+	public function tear_down() {
+		$this->wipe();
+		$_GET = array();
+		unregister_post_type( 'product' );
+		parent::tear_down();
+	}
+
+	private function wipe(): void {
+		global $wpdb;
+		$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}perfhfc_snippets, {$wpdb->prefix}perfhfc_history" );
+		foreach ( array( 'perfhfc_front', 'perfhfc_db_version', 'perfhfc_settings', 'perfhfc_state' ) as $name ) {
+			delete_option( $name );
+		}
+	}
+
+	private function as_admin(): int {
+		$id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
+		if ( is_multisite() ) {
+			grant_super_admin( $id );
+		}
+		wp_set_current_user( $id );
+		return $id;
+	}
+
+	private function as_viewer(): void {
+		add_filter( 'perfhfc_capability', static fn() => 'edit_posts' );
+		wp_set_current_user( $this->factory()->user->create( array( 'role' => 'editor' ) ) );
+	}
+
+	private function row( array $values ): int {
+		global $wpdb;
+		$wpdb->insert(
+			Snippets::table(),
+			$values + array(
+				'title'       => 'A snippet',
+				'code'        => '<!-- x -->',
+				'spot'        => 'head',
+				'rule'        => 'everywhere',
+				'rule_values' => '',
+				'audience'    => 'everyone',
+				'priority'    => 10,
+				'status'      => 'on',
+				'revision'    => 1,
+			)
+		);
+		return (int) $wpdb->insert_id;
+	}
+
+	private function render( array $get = array() ): string {
+		$_GET = $get;
+		ob_start();
+		try {
+			Screen::render();
+		} finally {
+			$html = (string) ob_get_clean();
+		}
+		return $html;
+	}
+
+	private function assert_trust_line( string $html ): void {
+		$this->assertSame( 1, substr_count( $html, 'Only add code from a source you trust.' ) );
+		$this->assertMatchesRegularExpression( '#<p id="perfhfc-trust">[^<]+</p>\s*<textarea[^>]*\bid="perfhfc-code"[^>]*aria-describedby="perfhfc-trust"#', $html );
+	}
+
+	public function test_empty_state_for_admin_and_viewer() {
+		$this->as_admin();
+		$html = $this->render();
+		$this->assertStringContainsString( 'No snippets yet. Add your first: an analytics tag, a site verification tag or a chat widget.', $html );
+		$this->assertStringContainsString( 'Add snippet', $html );
+
+		$this->as_viewer();
+		$html = $this->render();
+		$this->assertStringContainsString( 'No snippets yet.', $html );
+		$this->assertStringNotContainsString( 'Add snippet', $html );
+	}
+
+	public function test_trust_line_on_add_edit_and_refused_save() {
+		$user = $this->as_admin();
+		$this->assert_trust_line( $this->render( array( 'view' => 'add' ) ) );
+		$id = $this->row( array() );
+		$this->assert_trust_line( $this->render( array( 'view' => 'edit', 'id' => (string) $id ) ) );
+
+		set_transient(
+			'perfhfc_form_' . $user,
+			array(
+				'values'  => array( 'title' => 'Refused one', 'code' => '<p>x</p>', 'spot' => 'footer' ),
+				'message' => 'Code is required.',
+			)
+		);
+		$html = $this->render( array( 'view' => 'add' ) );
+		$this->assert_trust_line( $html );
+		$this->assertStringContainsString( 'Code is required.', $html );
+		$this->assertStringContainsString( 'value="Refused one"', $html );
+		$this->assertFalse( get_transient( 'perfhfc_form_' . $user ) );
+	}
+
+	public function test_list_columns_in_words() {
+		register_post_type( 'product', array( 'public' => true, 'label' => 'Products' ) );
+		$this->as_admin();
+		$posts   = self::factory()->post->create_many( 3 );
+		$trashed = self::factory()->post->create();
+		$ga      = $this->row( array( 'title' => 'GA', 'code' => '<script async src="https://www.googletagmanager.com/gtag/js?id=G-1"></script>' ) );
+		$this->row( array( 'title' => 'Home', 'rule' => 'front_page' ) );
+		$this->row( array( 'title' => 'Three', 'rule' => 'only_ids', 'rule_values' => implode( ',', $posts ) ) );
+		$this->row( array( 'title' => 'Two', 'rule' => 'except_ids', 'rule_values' => $posts[0] . ',' . $posts[1] ) );
+		$this->row( array( 'title' => 'Types', 'rule' => 'post_types', 'rule_values' => 'post,product' ) );
+		$this->row( array( 'title' => 'Gone', 'rule' => 'only_ids', 'rule_values' => (string) $trashed ) );
+		wp_trash_post( $trashed );
+		History::insert( array( 'snippet_id' => $ga, 'action' => 'added', 'user_id' => 1, 'user_login' => 'boss', 'source' => 'screen', 'created_at' => '2026-01-01 10:00:00' ) );
+
+		$html = $this->render();
+		foreach ( array( 'Everywhere', 'Home page', 'Only 3 pages', 'All but 2 pages', 'Posts and Products', 'Only 0 pages', 'Hosts named in the code (may be incomplete): www.googletagmanager.com', 'by boss' ) as $text ) {
+			$this->assertStringContainsString( $text, $html );
+		}
+	}
+
+	public function test_too_big_row_has_no_editor_link() {
+		$this->as_admin();
+		$id   = $this->row( array( 'title' => 'Huge', 'code' => str_repeat( 'a', 2 * 1024 * 1024 ) ) );
+		$html = $this->render();
+		$this->assertStringContainsString( esc_html( "This code is 2048 KB, over the 32 KB limit, and can't be edited here. Turn it off or delete it." ), $html );
+		$this->assertStringNotContainsString( 'view=edit&#038;id=' . $id, $html );
+		$this->assertStringContainsString( 'Turn off', $html );
+		$this->assertStringContainsString( 'view=delete&#038;id=' . $id, $html );
+	}
+
+	public function test_viewer_sees_plain_titles_and_only_turn_off() {
+		$id = $this->row( array( 'title' => 'Viewed' ) );
+		$this->row( array( 'title' => 'Off one', 'status' => 'off' ) );
+		$this->as_viewer();
+		$html = $this->render();
+		$this->assertStringContainsString( 'Viewed', $html );
+		$this->assertStringNotContainsString( 'view=edit', $html );
+		$this->assertStringContainsString( 'value="perfhfc_off"', $html );
+		$this->assertStringContainsString( 'name="id" value="' . $id . '"', $html );
+		$this->assertStringNotContainsString( 'Turn on', $html );
+		$this->assertStringNotContainsString( 'view=delete', $html );
+		$this->assertStringNotContainsString( 'Add snippet', $html );
+	}
+
+	public function test_subscriber_gets_403() {
+		wp_set_current_user( $this->factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->expectException( WPDieException::class );
+		$this->render();
+	}
+
+	public function test_add_view_at_cap_shows_message_and_no_form() {
+		$this->as_admin();
+		add_filter( 'perfhfc_max_snippets', static fn() => 1 );
+		$this->row( array() );
+		$html = $this->render( array( 'view' => 'add' ) );
+		$this->assertStringContainsString( '1 snippets is the limit.', $html );
+		$this->assertStringNotContainsString( '<textarea', $html );
+	}
+
+	public function test_stored_values_are_escaped() {
+		$this->as_admin();
+		$bad = '</textarea><script>window.pwned=1</script>';
+		$id  = $this->row( array( 'title' => $bad, 'code' => $bad, 'rule' => 'only_ids', 'rule_values' => $bad ) );
+		$this->assertStringNotContainsString( '<script>window.pwned', $this->render() );
+		$this->assertStringNotContainsString( '<script>window.pwned', $this->render( array( 'view' => 'edit', 'id' => (string) $id ) ) );
+	}
+
+	public function test_list_query_budget() {
+		global $wpdb;
+		$this->as_admin();
+		for ( $i = 0; $i < 100; $i++ ) {
+			$this->row( array( 'title' => "S$i", 'code' => '<script src="https://a.example.test/x.js"></script>' ) );
+		}
+		$table = History::table();
+		for ( $i = 0; $i < 1000; $i += 100 ) {
+			$values = array();
+			for ( $j = 0; $j < 100; $j++ ) {
+				$values[] = $wpdb->prepare( '(%d, %s, 1, %s, %s, %s)', ( $i + $j ) % 100 + 1, 'edited', 'boss', 'screen', '2026-01-01 10:00:00' );
+			}
+			$wpdb->query( "INSERT INTO {$table} (snippet_id, action, user_id, user_login, source, created_at) VALUES " . implode( ',', $values ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		}
+		$before = $wpdb->num_queries;
+		$html   = $this->render();
+		$this->assertLessThanOrEqual( 10, $wpdb->num_queries - $before );
+		$this->assertStringContainsString( 'S99', $html );
+	}
+}

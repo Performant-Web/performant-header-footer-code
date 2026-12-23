@@ -8,7 +8,9 @@ const PLUGIN = 'performant-header-footer-code/performant-header-footer-code';
 
 type Entry = { key: string; label: string };
 
-const OURS: Entry[] = [];
+const OURS: Entry[] = [
+	{ key: 'options-general.php → options-general.php?page=performant-header-footer-code', label: 'Header & Footer Code' },
+];
 
 async function menuSnapshot( page: Page ): Promise< Entry[] > {
 	await page.goto( '/wp-admin/index.php' );
