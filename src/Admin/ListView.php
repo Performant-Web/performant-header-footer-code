@@ -29,6 +29,7 @@ final class ListView {
 			echo ' <a href="' . esc_url( Screen::url( array( 'view' => 'add' ) ) ) . '" class="page-title-action">Add snippet</a>';
 		}
 		echo '<hr class="wp-header-end">';
+		echo Screen::tabs( 'snippets' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped there.
 		echo Screen::message_notice(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
 		$counts = Snippets::counts();
 		if ( 0 === $counts['on'] + $counts['off'] ) {
