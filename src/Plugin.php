@@ -33,6 +33,7 @@ final class Plugin {
 
 		Lifecycle::register();
 		Printer::register();
+		Privacy::register();
 		if ( is_admin() ) {
 			Admin\Screen::register();
 			Admin\Actions::register();

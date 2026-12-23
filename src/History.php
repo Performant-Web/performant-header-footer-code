@@ -17,6 +17,11 @@ namespace Performant\HeaderFooterCode;
 final class History {
 
 	/**
+	 * Entries per page for the privacy exporter and eraser.
+	 */
+	const PAGE = 100;
+
+	/**
 	 * The table name for the current site.
 	 *
 	 * @return string
@@ -289,6 +294,120 @@ final class History {
 	 */
 	private static function guarded( string $column, string $alias = '' ): string {
 		return "IF( LENGTH({$alias}`{$column}`) <= 70000, {$alias}`{$column}`, NULL ) AS `{$column}`";
+	}
+
+	/**
+	 * One page of a user's entries, oldest first, for the personal-data exporter (SPEC §13).
+	 *
+	 * @param int $user_id User ID.
+	 * @param int $page    1-based page of PAGE entries.
+	 * @return list<array<string, string|null>>
+	 */
+	public static function by_user( int $user_id, int $page ): array {
+		global $wpdb;
+		return self::rows(
+			$wpdb->prepare( 'WHERE user_id = %d ORDER BY id ASC LIMIT %d OFFSET %d', $user_id, self::PAGE, max( 0, $page - 1 ) * self::PAGE )
+		);
+	}
+
+	/**
+	 * One page of the alert entries whose `before` or `after` holds this address as `alerts_to`, oldest first
+	 * (SPEC §13). SQL narrows on the stored JSON; PHP confirms, case-insensitively.
+	 *
+	 * @param string $email Address.
+	 * @param int    $page  1-based page of PAGE entries.
+	 * @return array{rows: list<array<string, string|null>>, full: bool} `full` when SQL found a whole page.
+	 */
+	public static function with_address( string $email, int $page ): array {
+		global $wpdb;
+		$like = '%' . $wpdb->esc_like( '"alerts_to":' . wp_json_encode( $email ) ) . '%';
+		$rows = self::rows(
+			$wpdb->prepare(
+				"WHERE action IN ('alerts_on','alerts_off','alerts_to') AND ( `before` LIKE %s OR `after` LIKE %s ) ORDER BY id ASC LIMIT %d OFFSET %d",
+				$like,
+				$like,
+				self::PAGE,
+				max( 0, $page - 1 ) * self::PAGE
+			)
+		);
+		$held = static fn( $row ) => self::holds( $row['before'], $email ) || self::holds( $row['after'], $email );
+		return array(
+			'rows' => array_values( array_filter( $rows, $held ) ),
+			'full' => count( $rows ) >= self::PAGE,
+		);
+	}
+
+	/**
+	 * Whether a stored side has this `alerts_to`, case-insensitively.
+	 *
+	 * @param string|null $json  Stored JSON.
+	 * @param string      $email Address.
+	 * @return bool
+	 */
+	public static function holds( ?string $json, string $email ): bool {
+		$values = self::side( $json );
+		return isset( $values['alerts_to'] ) && is_string( $values['alerts_to'] ) && 0 === strcasecmp( $values['alerts_to'], $email );
+	}
+
+	/**
+	 * Blank who made a user's entries, in one statement (the personal-data eraser, SPEC §13).
+	 *
+	 * @param int $user_id User ID.
+	 * @return int Rows changed.
+	 */
+	public static function erase_user( int $user_id ): int {
+		global $wpdb;
+		$table = self::table();
+		$quiet = $wpdb->suppress_errors( true );
+		$done  = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET user_id = 0, user_login = '(erased)' WHERE user_id = %d", $user_id ) );
+		$wpdb->suppress_errors( $quiet );
+		return (int) $done;
+	}
+
+	/**
+	 * Replace one entry's `before` and `after` (the eraser's address replacement, SPEC §13). A null side is
+	 * left as it is.
+	 *
+	 * @param int         $id     Entry ID.
+	 * @param string|null $before New `before` JSON, or null to keep it.
+	 * @param string|null $after  New `after` JSON, or null to keep it.
+	 * @return bool Whether the row changed.
+	 */
+	public static function erase_address( int $id, ?string $before, ?string $after ): bool {
+		global $wpdb;
+		$sides = array_filter(
+			array(
+				'before' => $before,
+				'after'  => $after,
+			),
+			'is_string'
+		);
+		if ( ! $sides ) {
+			return false;
+		}
+		$quiet = $wpdb->suppress_errors( true );
+		$done  = $wpdb->update( self::table(), $sides, array( 'id' => $id ), array_fill( 0, count( $sides ), '%s' ), array( '%d' ) );
+		$wpdb->suppress_errors( $quiet );
+		return (bool) $done;
+	}
+
+	/**
+	 * Rows for a prepared WHERE … LIMIT clause, `before` and `after` guarded like list(); none when the table
+	 * is missing.
+	 *
+	 * @param string $clause Prepared clause.
+	 * @return list<array<string, string|null>>
+	 */
+	private static function rows( string $clause ): array {
+		global $wpdb;
+		$table = self::table();
+		$quiet = $wpdb->suppress_errors( true );
+		$rows  = $wpdb->get_results(
+			'SELECT id, snippet_id, action, user_id, user_login, source, ' . self::guarded( 'before' ) . ', ' . self::guarded( 'after' ) . ", created_at FROM {$table} {$clause}",
+			ARRAY_A
+		);
+		$wpdb->suppress_errors( $quiet );
+		return is_array( $rows ) ? array_values( $rows ) : array();
 	}
 
 	/**

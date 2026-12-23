@@ -69,4 +69,34 @@ class HistoryTest extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 3, $latest );
 		$this->assertSame( array(), History::latest_for( array() ) );
 	}
+
+	public function test_erase_user_is_one_update_and_with_address_matches_case_insensitively() {
+		global $wpdb;
+		$this->log( 1, 'a' );
+		$this->log( 2, 'a' );
+		History::insert(
+			array(
+				'snippet_id' => 0,
+				'action'     => 'alerts_to',
+				'user_id'    => 2,
+				'user_login' => 'b',
+				'source'     => 'screen',
+				'fields'     => 'alerts_to',
+				'before'     => '{"alerts":true,"alerts_to":"Maria@Example.com"}',
+				'after'      => '{"alerts":true,"alerts_to":"other@example.com"}',
+				'created_at' => '2026-01-01 10:00:00',
+			)
+		);
+
+		$held = History::with_address( 'maria@example.com', 1 );
+		$this->assertCount( 1, $held['rows'] );
+		$this->assertFalse( $held['full'] );
+		$this->assertSame( array(), History::with_address( 'aria@example.com', 1 )['rows'] );
+
+		$before = $wpdb->num_queries;
+		$this->assertSame( 2, History::erase_user( 1 ) );
+		$this->assertSame( 1, $wpdb->num_queries - $before );
+		$this->assertSame( array(), History::by_user( 1, 1 ) );
+		$this->assertCount( 1, History::by_user( 2, 1 ) );
+	}
 }
