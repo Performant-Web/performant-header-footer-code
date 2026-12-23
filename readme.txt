@@ -23,3 +23,4 @@ Performant Header Footer Code is in development and not yet released.
 = 0.1.0 =
 * In development.
 * Snippets that are on print on the front end where their rules apply: in the head, right after the body opens, or in the footer, each exactly as typed followed by a line break.
+* Settings → Header & Footer Code: the Snippets list (where, pages, visitors, order, status, the hosts each snippet names, last changed) with All, On and Off filters, and the editor, using WordPress's own code editor.
