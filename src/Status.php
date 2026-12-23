@@ -23,7 +23,7 @@ final class Status {
 	);
 
 	/**
-	 * The first line that applies, in F6's order. The alert-failure line (F5) is not here yet.
+	 * The first line that applies, in F6's order.
 	 *
 	 * @param string $table_error The error from Lifecycle::ensure(), or '' when the tables are there.
 	 * @return array{level: string, text: string, actions: list<array{label: string, url: string}>}
@@ -36,6 +36,7 @@ final class Status {
 		$counts = Snippets::counts();
 		return self::access_line( $counts['on'] )
 			?? self::theme_line( $counts['on_body_open'] )
+			?? self::alert_line()
 			?? self::count_line( $counts );
 	}
 
@@ -94,6 +95,22 @@ final class Status {
 				number_format_i18n( $on_body_open )
 			)
 		);
+	}
+
+	/**
+	 * The amber line when the last change alert could not be sent (F5).
+	 *
+	 * @return array{level: string, text: string, actions: list<array{label: string, url: string}>}|null
+	 */
+	private static function alert_line(): ?array {
+		if ( ! ChangeService::settings()['alerts'] ) {
+			return null; // Before the state is read: neither option is autoloaded, and each read is a query.
+		}
+		$state = get_option( 'perfhfc_state', array() );
+		if ( ! is_array( $state ) || empty( $state['alert_error'] ) ) {
+			return null;
+		}
+		return self::make( 'amber', __( "The last change alert could not be sent: the site's email isn't working.", 'performant-header-footer-code' ) );
 	}
 
 	/**

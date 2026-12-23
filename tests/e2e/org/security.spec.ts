@@ -12,8 +12,8 @@ import { testsCli } from '../utils/debug-log';
 // own nonce for an action (`nonce_for`).
 const REST: string[] = [];
 const AJAX: string[] = [];
-const ADMIN_POST: string[] = [ 'admin_post_perfhfc_delete', 'admin_post_perfhfc_off', 'admin_post_perfhfc_on', 'admin_post_perfhfc_open', 'admin_post_perfhfc_save' ];
-const ACTIONS = [ 'save', 'on', 'off', 'delete' ];
+const ADMIN_POST: string[] = [ 'admin_post_perfhfc_alerts', 'admin_post_perfhfc_delete', 'admin_post_perfhfc_keep_data', 'admin_post_perfhfc_off', 'admin_post_perfhfc_on', 'admin_post_perfhfc_open', 'admin_post_perfhfc_save' ];
+const ACTIONS = [ 'save', 'on', 'off', 'delete', 'alerts', 'keep_data' ];
 
 type Probe = { ajax: string[]; admin_post: string[]; rest: string[]; nonce: string };
 
@@ -45,7 +45,7 @@ test.describe( 'Org pain suite: our entry points', () => {
 		const context = await browser.newContext( { storageState: { cookies: [], origins: [] } } );
 		await submitLoginForm( await context.newPage(), login, 'subscriber-pass' );
 		for ( const action of ACTIONS ) {
-			const probe = await context.request.get( `/wp-admin/admin-ajax.php?action=e2e_security_probe&nonce_for=perfhfc_${ action }_1` );
+			const probe = await context.request.get( `/wp-admin/admin-ajax.php?action=e2e_security_probe&nonce_for=perfhfc_${ action }_${ [ 'alerts', 'keep_data' ].includes( action ) ? 0 : 1 }` );
 			const { nonce } = ( await probe.json() ) as Probe;
 			const response = await context.request.post( '/wp-admin/admin-post.php', form( action, nonce ) );
 			expect( response.status(), `subscriber ${ action }` ).toBe( 403 );
