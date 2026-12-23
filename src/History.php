@@ -1,7 +1,7 @@
 <?php
 /**
  * The history table: the write ChangeService makes inside its transaction, and the reads for the list's
- * "last changed" column and the conflict message (SPEC §8 F3, §9).
+ * "last changed" column, the conflict message and the History tab (SPEC §8 F3, §9).
  *
  * @package Performant\HeaderFooterCode
  */
@@ -12,7 +12,7 @@ namespace Performant\HeaderFooterCode;
 // phpcs:disable PluginCheck.Security.DirectDB, WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
 /**
- * One job: read and write `{prefix}perfhfc_history`. Retention and the History tab come later.
+ * One job: read and write `{prefix}perfhfc_history`.
  */
 final class History {
 
@@ -88,6 +88,139 @@ final class History {
 			);
 		}
 		return $latest;
+	}
+
+	/**
+	 * One page of entries, newest first by id. `before` and `after` come back only when 70,000 bytes or less,
+	 * else null, so a tampered entry is never loaded in full here (Must never 8).
+	 *
+	 * @param int|null $snippet_id Only this snippet's entries, or null for all.
+	 * @param int      $page       1-based page.
+	 * @param int      $per_page   Entries per page.
+	 * @return list<array<string, string|null>>
+	 */
+	public static function list( ?int $snippet_id, int $page, int $per_page ): array {
+		global $wpdb;
+		$table = self::table();
+		$where = null === $snippet_id ? '' : $wpdb->prepare( 'WHERE snippet_id = %d', $snippet_id );
+		$limit = $wpdb->prepare( 'LIMIT %d OFFSET %d', $per_page, max( 0, $page - 1 ) * $per_page );
+		$quiet = $wpdb->suppress_errors( true );
+		$rows  = $wpdb->get_results(
+			'SELECT id, snippet_id, action, user_login, source, fields, ' . self::guarded( 'before' ) . ', ' . self::guarded( 'after' ) . ", created_at
+			FROM {$table} {$where} ORDER BY id DESC {$limit}",
+			ARRAY_A
+		);
+		$wpdb->suppress_errors( $quiet );
+		return is_array( $rows ) ? array_values( $rows ) : array();
+	}
+
+	/**
+	 * How many entries there are, for one snippet or all.
+	 *
+	 * @param int|null $snippet_id Snippet ID, or null for all.
+	 * @return int
+	 */
+	public static function count( ?int $snippet_id ): int {
+		global $wpdb;
+		$table = self::table();
+		$quiet = $wpdb->suppress_errors( true );
+		$count = null === $snippet_id
+			? $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" )
+			: $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE snippet_id = %d", $snippet_id ) );
+		$wpdb->suppress_errors( $quiet );
+		return (int) $count;
+	}
+
+	/**
+	 * One entry in full, for "Show the code"; null when it no longer exists.
+	 *
+	 * @param int $id Entry ID.
+	 * @return array<string, string|null>|null
+	 */
+	public static function get( int $id ): ?array {
+		global $wpdb;
+		$table = self::table();
+		$quiet = $wpdb->suppress_errors( true );
+		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $id ), ARRAY_A );
+		$wpdb->suppress_errors( $quiet );
+		return is_array( $row ) ? $row : null;
+	}
+
+	/**
+	 * The deleted snippets that still have entries, for the History filter: "Deleted: <title>", the title from
+	 * each one's newest `deleted` entry. One query.
+	 *
+	 * @return array<int, string> Keyed by snippet ID, newest ID first.
+	 */
+	public static function snippet_choices(): array {
+		global $wpdb;
+		$table    = self::table();
+		$snippets = Snippets::table();
+		$quiet    = $wpdb->suppress_errors( true );
+		$rows     = $wpdb->get_results(
+			'SELECT h.snippet_id, ' . self::guarded( 'before', 'h.' ) . " FROM {$table} h
+			JOIN ( SELECT MAX(id) AS id FROM {$table} WHERE action = 'deleted' GROUP BY snippet_id ) d ON d.id = h.id
+			LEFT JOIN {$snippets} s ON s.id = h.snippet_id
+			WHERE s.id IS NULL AND h.snippet_id > 0 ORDER BY h.snippet_id DESC",
+			ARRAY_A
+		);
+		$wpdb->suppress_errors( $quiet );
+		$choices = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$title          = self::decoded_title( $row['before'] );
+			$id             = (int) $row['snippet_id'];
+			$choices[ $id ] = null === $title ? 'Deleted: snippet #' . $id : 'Deleted: ' . $title;
+		}
+		return $choices;
+	}
+
+	/**
+	 * The snippet's title at the time of the change: from `after`, or `before` for `deleted`. "Settings" for
+	 * settings entries, "Snippet #<id>" when the JSON can't be read.
+	 *
+	 * @param array<string, string|null> $entry A row from list() or get().
+	 * @return string
+	 */
+	public static function title( array $entry ): string {
+		$snippet_id = (int) $entry['snippet_id'];
+		if ( 0 === $snippet_id ) {
+			return 'Settings';
+		}
+		$title = self::decoded_title( 'deleted' === $entry['action'] ? $entry['before'] : $entry['after'] );
+		return $title ?? 'Snippet #' . $snippet_id;
+	}
+
+	/**
+	 * One side's values as an array, or null when it is empty or not a JSON object.
+	 *
+	 * @param string|null $json Stored JSON.
+	 * @return array<string, mixed>|null
+	 */
+	public static function side( ?string $json ): ?array {
+		$values = null === $json ? null : json_decode( $json, true );
+		return is_array( $values ) ? $values : null;
+	}
+
+	/**
+	 * The `title` in a stored side, or null.
+	 *
+	 * @param string|null $json Stored JSON.
+	 * @return string|null
+	 */
+	private static function decoded_title( ?string $json ): ?string {
+		$values = self::side( $json );
+		return isset( $values['title'] ) && is_scalar( $values['title'] ) ? (string) $values['title'] : null;
+	}
+
+	/**
+	 * A select expression that reads a JSON column only when it is 70,000 bytes or less.
+	 *
+	 * @param string $column before or after.
+	 * @param string $alias  Table alias with its dot, or ''.
+	 * @return string
+	 */
+	private static function guarded( string $column, string $alias = '' ): string {
+		return "IF( LENGTH({$alias}`{$column}`) <= 70000, {$alias}`{$column}`, NULL ) AS `{$column}`";
 	}
 
 	/**

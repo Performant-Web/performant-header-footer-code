@@ -1,6 +1,6 @@
 <?php
 /**
- * Settings → Header & Footer Code: the Snippets list, the editor and the delete confirmation (SPEC §8 F1, F6).
+ * Settings → Header & Footer Code: the Snippets and History tabs, the editor and the delete confirmation (SPEC §8 F1, F3, F6).
  *
  * @package Performant\HeaderFooterCode
  */
@@ -109,10 +109,32 @@ final class Screen {
 		} elseif ( 'delete' === $view ) {
 			echo '<hr class="wp-header-end">';
 			self::render_delete( self::id() );
+		} elseif ( 'history' === self::tab() ) {
+			HistoryView::render();
 		} else {
 			ListView::render( self::status_filter() );
 		}
 		echo '</div>';
+	}
+
+	/**
+	 * The two tabs, Snippets and History (F6).
+	 *
+	 * @param string $current snippets or history.
+	 * @return string HTML.
+	 */
+	public static function tabs( string $current ): string {
+		$out  = '<nav class="nav-tab-wrapper" aria-label="' . esc_attr( 'Header & Footer Code' ) . '">';
+		$tabs = array(
+			'snippets' => 'Snippets',
+			'history'  => 'History',
+		);
+		foreach ( $tabs as $tab => $label ) {
+			$url   = self::url( 'history' === $tab ? array( 'tab' => 'history' ) : array() );
+			$attrs = $current === $tab ? ' nav-tab-active" aria-current="page' : '';
+			$out  .= '<a href="' . esc_url( $url ) . '" class="nav-tab' . $attrs . '">' . esc_html( $label ) . '</a>';
+		}
+		return $out . '</nav>';
 	}
 
 	/**
@@ -219,6 +241,15 @@ final class Screen {
 	 */
 	private static function view(): string {
 		return isset( $_GET['view'] ) ? sanitize_key( wp_unslash( $_GET['view'] ) ) : '';
+	}
+
+	/**
+	 * The tab query arg.
+	 *
+	 * @return string
+	 */
+	private static function tab(): string {
+		return isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : '';
 	}
 
 	/**

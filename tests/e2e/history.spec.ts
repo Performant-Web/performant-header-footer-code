@@ -1,0 +1,49 @@
+import { test, expect } from '@wordpress/e2e-test-utils-playwright';
+import { OUR_SCREEN } from './utils/main-flow';
+import { testsCli } from './utils/debug-log';
+import { blockOutsideHosts, productFixture } from './utils/lab';
+
+// SPEC §8 F3, §12: an edit on the Snippets tab is a line on the History tab, and "Show the code" compares it.
+const SCREEN = OUR_SCREEN as string;
+const NEW_GA = '<script async src="https://www.googletagmanager.com/gtag/js?id=G-HISTORY9"></script>';
+
+function turnAllOff(): void {
+	testsCli(
+		`wp eval 'foreach ( Performant\\HeaderFooterCode\\Snippets::list( "on" ) as $r ) { Performant\\HeaderFooterCode\\ChangeService::commit( "off", (int) $r["id"] ); }' --user=admin`
+	);
+}
+
+test.describe( 'The History tab (F3)', () => {
+	test.beforeAll( () => {
+		productFixture();
+	} );
+
+	test.afterAll( () => {
+		turnAllOff();
+	} );
+
+	test( 'an edit shows who and what, and Show the code compares it', async ( { page } ) => {
+		await blockOutsideHosts( page );
+		await page.goto( SCREEN );
+		await page.getByRole( 'link', { name: 'Fixture GA tag' } ).click();
+		await page.locator( '#perfhfc-code' ).evaluate( ( el: HTMLTextAreaElement, code ) => {
+			const cm = ( document.querySelector( '.CodeMirror' ) as any )?.CodeMirror;
+			cm ? ( cm.setValue( code ), cm.save() ) : ( el.value = code );
+		}, NEW_GA );
+		await page.getByRole( 'button', { name: 'Save snippet' } ).click();
+		await expect( page.locator( '[data-perfhfc-notice]' ) ).toContainText( 'Snippet saved.' );
+
+		await page.getByRole( 'link', { name: 'History', exact: true } ).click();
+		const line = page.locator( 'table.widefat tbody tr' ).first();
+		await expect( line ).toContainText( 'admin' );
+		await expect( line ).toContainText( 'Edited' );
+		await expect( line ).toContainText( 'Fixture GA tag' );
+		await expect( line.locator( 'td' ).nth( 4 ) ).toHaveText( 'code' );
+
+		await line.getByRole( 'link', { name: 'Show the code' } ).click();
+		const diff = page.locator( 'table.diff.is-split-view' );
+		await expect( diff ).toBeVisible();
+		await expect( diff.locator( '.diff-deletedline' ) ).toContainText( 'G-TEST123' );
+		await expect( diff.locator( '.diff-addedline' ) ).toContainText( 'G-HISTORY9' );
+	} );
+} );

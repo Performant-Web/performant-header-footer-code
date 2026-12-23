@@ -24,3 +24,4 @@ Performant Header Footer Code is in development and not yet released.
 * In development.
 * Snippets that are on print on the front end where their rules apply: in the head, right after the body opens, or in the footer, each exactly as typed followed by a line break.
 * Settings → Header & Footer Code: the Snippets list (where, pages, visitors, order, status, the hosts each snippet names, last changed) with All, On and Off filters, and the editor, using WordPress's own code editor.
+* The History tab: every change, newest first, with when, who, what was done to which snippet and the fields changed, 50 a page and filtered by snippet (deleted ones too). "Show the code" puts the code before and after side by side.
