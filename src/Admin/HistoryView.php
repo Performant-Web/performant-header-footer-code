@@ -44,9 +44,7 @@ final class HistoryView {
 	 * Render the tab: the list, or one entry's code when `entry` is set.
 	 */
 	public static function render(): void {
-		echo '<hr class="wp-header-end">';
-		echo Screen::tabs( 'history' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped there.
-		echo Screen::message_notice(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
+		echo Screen::header( 'history' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
 		$entry = isset( $_GET['entry'] ) ? absint( $_GET['entry'] ) : 0;
 		if ( $entry ) {
 			self::render_code( $entry );

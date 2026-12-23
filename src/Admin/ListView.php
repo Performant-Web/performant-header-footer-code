@@ -13,7 +13,7 @@ use Performant\HeaderFooterCode\Permissions;
 use Performant\HeaderFooterCode\Snippets;
 
 /**
- * One job: the list table, its filters, row buttons and empty state. At most a handful of queries for any
+ * One job: the list table, its filters, and row buttons. At most a handful of queries for any
  * number of rows (SPEC §10): counts, the list, the newest history entries, the posts the ID rules name.
  */
 final class ListView {
@@ -28,16 +28,10 @@ final class ListView {
 		if ( $can_edit ) {
 			echo ' <a href="' . esc_url( Screen::url( array( 'view' => 'add' ) ) ) . '" class="page-title-action">Add snippet</a>';
 		}
-		echo '<hr class="wp-header-end">';
-		echo Screen::tabs( 'snippets' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped there.
-		echo Screen::message_notice(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
+		echo Screen::header( 'snippets' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
 		$counts = Snippets::counts();
 		if ( 0 === $counts['on'] + $counts['off'] ) {
-			echo '<p>' . esc_html( 'No snippets yet. Add your first: an analytics tag, a site verification tag or a chat widget.' ) . '</p>';
-			if ( $can_edit ) {
-				echo '<p><a href="' . esc_url( Screen::url( array( 'view' => 'add' ) ) ) . '" class="button button-primary">Add snippet</a></p>';
-			}
-			return;
+			return; // The status header carries the empty state (F1, F6).
 		}
 		self::filters( $status, $counts );
 		$rows   = Snippets::list( $status );

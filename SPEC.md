@@ -273,7 +273,7 @@ WordPress grants `unfiltered_html` to administrators and editors of a single sit
 
 **F6 Screen, status, WP-CLI, diagnostics.** Code: `Admin\Screen` (CORE C3), `Admin\Actions`, `Status`, `Cli`. Settings → Header & Footer Code, one screen with two tabs, Snippets and History, rendered by the server. The list: title, spot, pages (in words: "Everywhere", "Home page", "Only 3 pages", "All but 2 pages", "Posts and products"), visitors, order, status, the hosts named in the code, last changed (time and who, from the snippet's newest history entry; "—" when it has none); filters All, On, Off. Every write is a form posted to `admin-post.php` (table in §9) that redirects back with its message. The plugin registers no REST route and no `admin-ajax.php` action.
 
-*Status header* (`Status`), the first matching line:
+*Status header* (`Status`), the first matching line, under the heading and above the tabs on both tabs (not in the editor or the delete confirmation); on the Snippets tab it carries the empty state, so the list prints none of its own:
 
 | Colour | Condition | Text | Cleared when |
 | --- | --- | --- | --- |
