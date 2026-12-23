@@ -94,16 +94,36 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '#<p id="perfhfc-trust">[^<]+</p>\s*<textarea[^>]*\bid="perfhfc-code"[^>]*aria-describedby="perfhfc-trust"#', $html );
 	}
 
-	public function test_empty_state_for_admin_and_viewer() {
+	public function test_empty_state_shows_once_in_the_status_header() {
+		$empty = 'No snippets yet. Add your first: an analytics tag, a site verification tag or a chat widget.';
 		$this->as_admin();
 		$html = $this->render();
-		$this->assertStringContainsString( 'No snippets yet. Add your first: an analytics tag, a site verification tag or a chat widget.', $html );
-		$this->assertStringContainsString( 'Add snippet', $html );
+		$this->assertSame( 1, substr_count( $html, $empty ) );
+		$this->assertMatchesRegularExpression( '#<div class="notice inline" role="status"><p>' . preg_quote( $empty, '#' ) . ' <a href="[^"]*view=add[^"]*">Add snippet</a></p></div>#', $html );
 
+		// A view-only user gets F6's higher view-only line instead, so no empty state and no Add snippet.
 		$this->as_viewer();
 		$html = $this->render();
-		$this->assertStringContainsString( 'No snippets yet.', $html );
+		$this->assertSame( 0, substr_count( $html, $empty ) );
+		$this->assertStringContainsString( '<div class="notice notice-warning inline" role="status"><p>Only a user who may post unfiltered HTML can add or change snippets.', $html );
 		$this->assertStringNotContainsString( 'Add snippet', $html );
+	}
+
+	public function test_status_header_on_both_tabs() {
+		$this->as_admin();
+		$this->row( array() );
+		$this->row( array( 'status' => 'off' ) );
+		foreach ( array( array(), array( 'tab' => 'history' ) ) as $get ) {
+			$html = $this->render( $get );
+			$this->assertSame( 1, substr_count( $html, 'role="status"' ) );
+			$this->assertStringContainsString( '<div class="notice notice-success inline" role="status"><p>1 on, 1 off.</p></div>', $html );
+			$this->assertLessThan( strpos( $html, 'nav-tab-wrapper' ), strpos( $html, 'role="status"' ) );
+		}
+	}
+
+	public function test_status_header_not_on_the_editor() {
+		$this->as_admin();
+		$this->assertStringNotContainsString( 'role="status"', $this->render( array( 'view' => 'add' ) ) );
 	}
 
 	public function test_trust_line_on_add_edit_and_refused_save() {
