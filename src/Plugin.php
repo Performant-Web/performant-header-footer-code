@@ -37,6 +37,9 @@ final class Plugin {
 			Admin\Screen::register();
 			Admin\Actions::register();
 		}
+		if ( defined( 'WP_CLI' ) && WP_CLI ) {
+			Cli::register();
+		}
 		Jobs::register(
 			'cleanup',
 			array(

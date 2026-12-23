@@ -18,10 +18,17 @@ Performant Header Footer Code is in development and not yet released.
 * `perfhfc_print( bool $print, array $snippet )`: return false to stop a snippet from printing on this request. It can only stop one: it is offered only the snippets whose rules apply, and it cannot change the code.
 * `perfhfc_hook_priority( int $priority, string $spot )`: the priority of a spot's printer (`head` and `body_open` 1, `footer` 100). A value that is not an integer is ignored.
 
+== Frequently Asked Questions ==
+
+= Is there a WP-CLI command? =
+
+Yes, `wp performant-hfc` has four: `list` (snippets, with `--status` and `--format`), `show <id>` (a snippet's code exactly as stored), `off <id>...` (turns snippets off; needs `--user` naming someone who can manage snippets) and `history` (`--snippet`, `--limit`, `--format`). No command adds, edits or turns on code. Exit codes: 0 done, 1 an error or no usable `--user`, 2 a value we refuse (such as a snippet that doesn't exist).
+
 == Changelog ==
 
 = 0.1.0 =
 * In development.
+* WP-CLI: `wp performant-hfc list`, `show`, `off` and `history`. No command adds or changes code.
 * Snippets that are on print on the front end where their rules apply: in the head, right after the body opens, or in the footer, each exactly as typed followed by a line break.
 * Settings → Header & Footer Code: the Snippets list (where, pages, visitors, order, status, the hosts each snippet names, last changed) with All, On and Off filters, and the editor, using WordPress's own code editor.
 * The History tab: every change, newest first, with when, who, what was done to which snippet and the fields changed, 50 a page and filtered by snippet (deleted ones too). "Show the code" puts the code before and after side by side.

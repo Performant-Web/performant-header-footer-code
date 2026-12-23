@@ -74,6 +74,20 @@ final class Snippets {
 	}
 
 	/**
+	 * One snippet's code in full, exactly as stored, or null when it does not exist.
+	 *
+	 * @param int $id Snippet ID.
+	 * @return string|null
+	 */
+	public static function code( int $id ): ?string {
+		global $wpdb;
+		$code = self::quietly(
+			static fn() => $wpdb->get_var( $wpdb->prepare( 'SELECT code FROM ' . self::table() . ' WHERE id = %d', $id ) )
+		);
+		return is_string( $code ) ? $code : null;
+	}
+
+	/**
 	 * Every snippet in print order (spot, priority, id), code cut to SHOW_LIMIT.
 	 *
 	 * @param string|null $status 'on' or 'off' to filter; null for all.

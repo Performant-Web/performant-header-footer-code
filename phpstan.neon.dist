@@ -8,5 +8,7 @@ parameters:
 		- performant-header-footer-code.php
 		- uninstall.php
 		- src
+	ignoreErrors:
+		- '#unknown class WP_CLI\b#'
 	bootstrapFiles:
 		- tests/phpstan-bootstrap.php
