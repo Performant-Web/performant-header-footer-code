@@ -7,6 +7,8 @@
 
 namespace Performant\HeaderFooterCode;
 
+use Performant\HeaderFooterCode\Core\Jobs;
+
 // The schema and its checks are direct queries by nature; table names come from $wpdb->prefix.
 // phpcs:disable PluginCheck.Security.DirectDB, WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
 
@@ -67,6 +69,7 @@ final class Lifecycle {
 	public static function ensure(): string {
 		self::create_tables();
 		self::set_options();
+		Jobs::daily( 'cleanup' );
 		return self::verify();
 	}
 
@@ -156,6 +159,11 @@ final class Lifecycle {
 		if ( $keep ) {
 			delete_option( 'perfhfc_front' );
 			delete_option( 'perfhfc_db_version' );
+			delete_option( 'perfhfc_events' );
+			delete_option( 'perfhfc_jobs' );
+			foreach ( $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( 'perfhfc_joblock_' ) . '%' ) ) as $name ) {
+				delete_option( $name );
+			}
 		} else {
 			self::drop_tables();
 			$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( 'perfhfc_' ) . '%' ) );
@@ -264,7 +272,7 @@ final class Lifecycle {
 	 * Remove the scheduled clean-up of the current site (harmless when nothing is scheduled).
 	 */
 	private static function clear_cron(): void {
-		wp_clear_scheduled_hook( 'perfhfc_cleanup' );
+		Jobs::unschedule_all();
 	}
 
 	/**

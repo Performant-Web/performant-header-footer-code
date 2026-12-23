@@ -218,4 +218,43 @@ class LifecycleTest extends WP_UnitTestCase {
 		restore_current_blog();
 		wp_delete_site( $id );
 	}
+
+	public function test_activation_schedules_cleanup_once_and_deactivation_clears_it() {
+		Lifecycle::activate();
+		$this->assertNotFalse( wp_next_scheduled( 'perfhfc_cleanup' ) );
+		$first = wp_next_scheduled( 'perfhfc_cleanup' );
+		Lifecycle::activate();
+		$this->assertSame( $first, wp_next_scheduled( 'perfhfc_cleanup' ) );
+		Lifecycle::deactivate();
+		$this->assertFalse( wp_next_scheduled( 'perfhfc_cleanup' ) );
+	}
+
+	/**
+	 * Uninstall leaves no job option, with and without "Keep data".
+	 *
+	 * @dataProvider keep_provider
+	 *
+	 * @param bool $keep Whether "Keep data" is on.
+	 */
+	public function test_uninstall_removes_job_options_and_event( bool $keep ) {
+		global $wpdb;
+		Lifecycle::activate();
+		update_option( 'perfhfc_settings', array( 'keep_data' => $keep ), false );
+		add_option( 'perfhfc_events', array( 'x' ), '', false );
+		add_option( 'perfhfc_jobs', array( 'x' ), '', false );
+		add_option( 'perfhfc_joblock_cleanup', 1, '', false );
+		Lifecycle::uninstall();
+		foreach ( array( 'perfhfc_events', 'perfhfc_jobs', 'perfhfc_joblock_cleanup' ) as $name ) {
+			$this->assertFalse( get_option( $name, false ), $name );
+		}
+		$this->assertFalse( wp_next_scheduled( 'perfhfc_cleanup' ) );
+		$this->assertSame( '0', (string) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE 'perfhfc\\_joblock%'" ) );
+	}
+
+	public function keep_provider(): array {
+		return array(
+			'keep'   => array( true ),
+			'delete' => array( false ),
+		);
+	}
 }
