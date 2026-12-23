@@ -98,7 +98,8 @@ class ScreenTest extends WP_UnitTestCase {
 		$empty = 'No snippets yet. Add your first: an analytics tag, a site verification tag or a chat widget.';
 		$this->as_admin();
 		$html = $this->render();
-		$this->assertSame( 1, substr_count( $html, $empty ) );
+		// The Copy diagnostics textarea repeats the status line; the notice itself shows once.
+		$this->assertSame( 1, substr_count( (string) preg_replace( '#<textarea id="perfhfc-diagnostics".*?</textarea>#s', '', $html ), $empty ) );
 		$this->assertMatchesRegularExpression( '#<div class="notice inline" role="status"><p>' . preg_quote( $empty, '#' ) . ' <a href="[^"]*view=add[^"]*">Add snippet</a></p></div>#', $html );
 
 		// A view-only user gets F6's higher view-only line instead, so no empty state and no Add snippet.
@@ -202,7 +203,7 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->row( array() );
 		$html = $this->render( array( 'view' => 'add' ) );
 		$this->assertStringContainsString( '1 snippets is the limit.', $html );
-		$this->assertStringNotContainsString( '<textarea', $html );
+		$this->assertStringNotContainsString( '<textarea id="perfhfc-code"', $html );
 	}
 
 	public function test_stored_values_are_escaped() {

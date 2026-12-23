@@ -25,15 +25,16 @@ final class Status {
 	/**
 	 * The first line that applies, in F6's order.
 	 *
-	 * @param string $table_error The error from Lifecycle::ensure(), or '' when the tables are there.
+	 * @param string                                           $table_error The error from Lifecycle::ensure(), or '' when the tables are there.
+	 * @param array{on: int, off: int, on_body_open: int}|null $counts      From Snippets::counts() when the caller has them, to save the query.
 	 * @return array{level: string, text: string, actions: list<array{label: string, url: string}>}
 	 */
-	public static function line( string $table_error = '' ): array {
+	public static function line( string $table_error = '', ?array $counts = null ): array {
 		if ( '' !== $table_error ) {
 			/* translators: %s: the database error. */
 			return self::make( 'red', sprintf( __( "The plugin's tables could not be created: %s", 'performant-header-footer-code' ), $table_error ) );
 		}
-		$counts = Snippets::counts();
+		$counts = $counts ?? Snippets::counts();
 		return self::access_line( $counts['on'] )
 			?? self::theme_line( $counts['on_body_open'] )
 			?? self::alert_line()
@@ -43,11 +44,12 @@ final class Status {
 	/**
 	 * The line as a WordPress inline notice. Every string is escaped.
 	 *
-	 * @param string $table_error The error from Lifecycle::ensure(), or ''.
+	 * @param string                                           $table_error The error from Lifecycle::ensure(), or ''.
+	 * @param array{on: int, off: int, on_body_open: int}|null $counts      From Snippets::counts(), or null to count now.
 	 * @return string HTML.
 	 */
-	public static function render( string $table_error = '' ): string {
-		$line  = self::line( $table_error );
+	public static function render( string $table_error = '', ?array $counts = null ): string {
+		$line  = self::line( $table_error, $counts );
 		$links = '';
 		foreach ( $line['actions'] as $action ) {
 			$links .= ' <a href="' . esc_url( $action['url'] ) . '">' . esc_html( $action['label'] ) . '</a>';
@@ -152,5 +154,35 @@ final class Status {
 			'text'    => $text,
 			'actions' => $actions,
 		);
+	}
+
+	/**
+	 * The diagnostics as plain text (see Diagnostics).
+	 *
+	 * @param string|null $table_error The tables' error when the caller already checked, '' when fine, null to check.
+	 * @return string
+	 */
+	public static function diagnostics( ?string $table_error = null ): string {
+		return Diagnostics::text( $table_error );
+	}
+
+	/**
+	 * Site Health → Info: our section.
+	 *
+	 * @param array<string, mixed> $info Site Health's sections.
+	 * @return array<string, mixed>
+	 */
+	public static function site_health_info( array $info ): array {
+		return Diagnostics::site_health( $info );
+	}
+
+	/**
+	 * The diagnostic lines, label to value.
+	 *
+	 * @param string|null $table_error The tables' error, '' for none, null to check.
+	 * @return array<string, string>
+	 */
+	public static function diagnostic_fields( ?string $table_error = null ): array {
+		return Diagnostics::fields( $table_error );
 	}
 }

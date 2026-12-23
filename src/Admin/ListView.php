@@ -28,9 +28,9 @@ final class ListView {
 		if ( $can_edit ) {
 			echo ' <a href="' . esc_url( Screen::url( array( 'view' => 'add' ) ) ) . '" class="page-title-action">Add snippet</a>';
 		}
-		echo Screen::header( 'snippets' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
-		echo SettingsView::offer(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
 		$counts = Snippets::counts();
+		echo Screen::header( 'snippets', $counts ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
+		echo SettingsView::offer(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
 		if ( 0 === $counts['on'] + $counts['off'] ) {
 			// The status header carries the empty state (F1, F6).
 			echo SettingsView::foot(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
