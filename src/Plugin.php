@@ -35,6 +35,7 @@ final class Plugin {
 		Printer::register();
 		if ( is_admin() ) {
 			Admin\Screen::register();
+			Admin\Actions::register();
 		}
 		Jobs::register(
 			'cleanup',
