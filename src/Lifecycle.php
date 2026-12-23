@@ -230,7 +230,6 @@ final class Lifecycle {
 	 * Add the options with their defaults, recount the `on` snippets and clear the printed-set cache.
 	 */
 	private static function set_options(): void {
-		global $wpdb;
 		update_option( 'perfhfc_db_version', self::DB_VERSION, true );
 
 		add_option(
@@ -245,14 +244,8 @@ final class Lifecycle {
 			false
 		);
 
-		list( $snippets ) = self::tables();
-		$front            = get_option( 'perfhfc_front', array() );
-		$front            = is_array( $front ) ? $front : array();
-		// A missing table makes the query fail and the count 0; verify() reports why.
-		$suppress    = $wpdb->suppress_errors( true );
-		$front['on'] = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$snippets} WHERE status = 'on'" );
-		$wpdb->suppress_errors( $suppress );
-		update_option( 'perfhfc_front', $front, true );
+		// A missing table counts 0 there; verify() reports why.
+		Snippets::recount_front();
 
 		wp_cache_delete( 'on', 'perfhfc' );
 	}

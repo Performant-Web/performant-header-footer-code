@@ -1,0 +1,281 @@
+<?php
+/**
+ * The snippets table: reads for the list, the editor and the printer, the write primitives ChangeService
+ * uses inside its transaction, the 100-snippet cap and the front-end count (SPEC §9).
+ *
+ * @package Performant\HeaderFooterCode
+ */
+
+namespace Performant\HeaderFooterCode;
+
+// The table name comes from $wpdb->prefix and every value goes through $wpdb->prepare() or the write methods' formats.
+// phpcs:disable PluginCheck.Security.DirectDB, WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+/**
+ * One job: read and write `{prefix}perfhfc_snippets`. Validation, permissions and history live elsewhere.
+ */
+final class Snippets {
+
+	const DEFAULT_MAX = 100;
+	const MAX_MIN     = 1;
+	const MAX_MAX     = 500;
+
+	/**
+	 * Code longer than this is never loaded whole for the list or the editor (STANDARDS N8, SPEC §8 F1).
+	 */
+	const SHOW_LIMIT = 32768;
+
+	/**
+	 * The columns a row is written with, and in what format. `id` and `revision` are never written here.
+	 */
+	const WRITABLE = array(
+		'title'       => '%s',
+		'code'        => '%s',
+		'spot'        => '%s',
+		'rule'        => '%s',
+		'rule_values' => '%s',
+		'audience'    => '%s',
+		'priority'    => '%d',
+		'status'      => '%s',
+	);
+
+	/**
+	 * Where each spot prints, in order; this is also the list's order (F1 "Order").
+	 */
+	const SPOT_ORDER = "FIELD(spot, 'head', 'body_open', 'footer')";
+
+	/**
+	 * Full row for the editor and the list, with the code cut to SHOW_LIMIT (SPEC §8 F1).
+	 */
+	const SHOW_COLUMNS = 'id, title, LEFT(code, 32768) AS code, LENGTH(code) AS code_bytes, spot, rule, rule_values, audience, priority, status, revision';
+
+	/**
+	 * The table name for the current site.
+	 *
+	 * @return string
+	 */
+	public static function table(): string {
+		global $wpdb;
+		return $wpdb->prefix . 'perfhfc_snippets';
+	}
+
+	/**
+	 * One snippet with its code cut to SHOW_LIMIT, or null when it does not exist.
+	 *
+	 * @param int $id Snippet ID.
+	 * @return array<string, mixed>|null
+	 */
+	public static function get( int $id ): ?array {
+		global $wpdb;
+		$row = self::quietly(
+			static fn() => $wpdb->get_row( $wpdb->prepare( 'SELECT ' . self::SHOW_COLUMNS . ' FROM ' . self::table() . ' WHERE id = %d', $id ), ARRAY_A )
+		);
+		return is_array( $row ) ? self::normalize( $row ) : null;
+	}
+
+	/**
+	 * Every snippet in print order (spot, priority, id), code cut to SHOW_LIMIT.
+	 *
+	 * @param string|null $status 'on' or 'off' to filter; null for all.
+	 * @return list<array<string, mixed>>
+	 */
+	public static function list( ?string $status = null ): array {
+		global $wpdb;
+		if ( ! self::status_ok( $status ) ) {
+			return array();
+		}
+		$rows = self::quietly(
+			static fn() => null === $status
+				? $wpdb->get_results( 'SELECT ' . self::SHOW_COLUMNS . ' FROM ' . self::table() . ' ORDER BY ' . self::SPOT_ORDER . ', priority, id', ARRAY_A )
+				: $wpdb->get_results( $wpdb->prepare( 'SELECT ' . self::SHOW_COLUMNS . ' FROM ' . self::table() . ' WHERE status = %s ORDER BY ' . self::SPOT_ORDER . ', priority, id', $status ), ARRAY_A )
+		);
+		return array_values( array_map( static fn( $row ) => self::normalize( $row ), is_array( $rows ) ? $rows : array() ) );
+	}
+
+	/**
+	 * The snippets that print: status `on`, the fields the printer needs, in print order. Full code, as stored.
+	 *
+	 * @return list<array<string, mixed>>
+	 */
+	public static function printable(): array {
+		global $wpdb;
+		$rows = self::quietly(
+			static fn() => $wpdb->get_results(
+				'SELECT id, code, spot, rule, rule_values, audience, priority FROM ' . self::table()
+				. " WHERE status = 'on' ORDER BY " . self::SPOT_ORDER . ', priority, id',
+				ARRAY_A
+			)
+		);
+		return array_values( array_map( static fn( $row ) => self::normalize_printable( $row ), is_array( $rows ) ? $rows : array() ) );
+	}
+
+	/**
+	 * Number of snippets, optionally of one status.
+	 *
+	 * @param string|null $status 'on' or 'off' to filter; null for all.
+	 * @return int
+	 */
+	public static function count( ?string $status = null ): int {
+		global $wpdb;
+		if ( ! self::status_ok( $status ) ) {
+			return 0;
+		}
+		return (int) self::quietly(
+			static fn() => null === $status
+				? $wpdb->get_var( 'SELECT COUNT(*) FROM ' . self::table() )
+				: $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::table() . ' WHERE status = %s', $status ) )
+		);
+	}
+
+	/**
+	 * The cap: `perfhfc_max_snippets`, default 100, clamped to 1–500 (STANDARDS N8).
+	 *
+	 * @return int
+	 */
+	public static function max(): int {
+		$max = (int) apply_filters( 'perfhfc_max_snippets', self::DEFAULT_MAX );
+		return max( self::MAX_MIN, min( self::MAX_MAX, $max ) );
+	}
+
+	/**
+	 * Whether a new snippet would go over the cap.
+	 *
+	 * @return bool
+	 */
+	public static function at_cap(): bool {
+		return self::count() >= self::max();
+	}
+
+	/**
+	 * Lock one row for the rest of the transaction and return it (ChangeService's revision test).
+	 *
+	 * @param int $id Snippet ID.
+	 * @return array<string, mixed>|null The row with its code cut to SHOW_LIMIT, or null when it does not exist.
+	 */
+	public static function lock( int $id ): ?array {
+		global $wpdb;
+		$row = self::quietly(
+			static fn() => $wpdb->get_row( $wpdb->prepare( 'SELECT ' . self::SHOW_COLUMNS . ' FROM ' . self::table() . ' WHERE id = %d FOR UPDATE', $id ), ARRAY_A )
+		);
+		return is_array( $row ) ? self::normalize( $row ) : null;
+	}
+
+	/**
+	 * Insert a snippet at revision 1.
+	 *
+	 * @param array<string, mixed> $values Snippet values; unknown keys are ignored.
+	 * @return int The new ID, or 0 on a database error (see $wpdb->last_error).
+	 */
+	public static function insert( array $values ): int {
+		global $wpdb;
+		$row             = array_intersect_key( $values, self::WRITABLE );
+		$row['revision'] = 1;
+		$ok              = $wpdb->insert( self::table(), $row, self::formats( $row ) );
+		return false === $ok ? 0 : (int) $wpdb->insert_id;
+	}
+
+	/**
+	 * Write only the changed columns and the new revision.
+	 *
+	 * @param int                  $id       Snippet ID.
+	 * @param array<string, mixed> $changed  Changed values; unknown keys are ignored.
+	 * @param int                  $revision The revision the row now has.
+	 * @return bool False on a database error.
+	 */
+	public static function update( int $id, array $changed, int $revision ): bool {
+		global $wpdb;
+		$data             = array_intersect_key( $changed, self::WRITABLE );
+		$data['revision'] = $revision;
+		$ok               = $wpdb->update( self::table(), $data, array( 'id' => $id ), self::formats( $data ), array( '%d' ) );
+		return false !== $ok;
+	}
+
+	/**
+	 * Delete one row.
+	 *
+	 * @param int $id Snippet ID.
+	 * @return bool False on a database error.
+	 */
+	public static function delete( int $id ): bool {
+		global $wpdb;
+		return false !== $wpdb->delete( self::table(), array( 'id' => $id ), array( '%d' ) );
+	}
+
+	/**
+	 * Write the number of `on` snippets to `perfhfc_front['on']`, and only when it changed.
+	 * Keeps the other keys (`body_open`) as they are.
+	 */
+	public static function recount_front(): void {
+		$front = get_option( 'perfhfc_front', array() );
+		$front = is_array( $front ) ? $front : array();
+		$on    = self::count( 'on' );
+		if ( isset( $front['on'] ) && $on === (int) $front['on'] ) {
+			return;
+		}
+		$front['on'] = $on;
+		update_option( 'perfhfc_front', $front, true );
+	}
+
+	/**
+	 * Whether a status filter is absent or one of the two statuses.
+	 *
+	 * @param string|null $status Status, or null for no filter.
+	 * @return bool
+	 */
+	private static function status_ok( ?string $status ): bool {
+		return null === $status || in_array( $status, array( 'on', 'off' ), true );
+	}
+
+	/**
+	 * Run a read with database errors kept quiet: a missing table gives an empty result, and the screen
+	 * reports the table through Lifecycle::verify().
+	 *
+	 * @param callable $read The query.
+	 * @return mixed
+	 */
+	private static function quietly( callable $read ) {
+		global $wpdb;
+		$suppress = $wpdb->suppress_errors( true );
+		$result   = $read();
+		$wpdb->suppress_errors( $suppress );
+		return $result;
+	}
+
+	/**
+	 * Cast a row's numbers and add the too-big flag.
+	 *
+	 * @param array<string, mixed> $row Row from the database.
+	 * @return array<string, mixed>
+	 */
+	private static function normalize( array $row ): array {
+		$row['id']         = (int) $row['id'];
+		$row['priority']   = (int) $row['priority'];
+		$row['revision']   = (int) $row['revision'];
+		$row['code_bytes'] = (int) $row['code_bytes'];
+		$row['too_big']    = $row['code_bytes'] > self::SHOW_LIMIT;
+		return $row;
+	}
+
+	/**
+	 * Cast a printable row's numbers.
+	 *
+	 * @param array<string, mixed> $row Row from the database.
+	 * @return array<string, mixed>
+	 */
+	private static function normalize_printable( array $row ): array {
+		$row['id']       = (int) $row['id'];
+		$row['priority'] = (int) $row['priority'];
+		return $row;
+	}
+
+	/**
+	 * The wpdb format for each column in a row.
+	 *
+	 * @param array<string, mixed> $row Column values.
+	 * @return list<string>
+	 */
+	private static function formats( array $row ): array {
+		$known = self::WRITABLE + array( 'revision' => '%d' );
+		return array_map( static fn( $column ) => $known[ $column ], array_keys( $row ) );
+	}
+}
