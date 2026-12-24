@@ -75,6 +75,30 @@ class JobsTest extends WP_UnitTestCase {
 		$this->assertFalse( wp_next_scheduled( 'perfhfc_cleanup' ) );
 	}
 
+	/**
+	 * With Action Scheduler loaded, a daily job is one pending action (not a WP-Cron event), and unschedule_all clears it.
+	 */
+	public function test_action_scheduler_holds_one_daily_action_and_unschedule_clears_it() {
+		if ( ! function_exists( 'as_schedule_recurring_action' ) ) {
+			$this->markTestSkipped( 'Action Scheduler is not loaded.' );
+		}
+		Jobs::$force_wp_cron = false;
+		Jobs::daily( 'cleanup' );
+		Jobs::daily( 'cleanup' );
+		$this->assertTrue( as_has_scheduled_action( 'perfhfc_cleanup', array(), 'perfhfc' ) ); // @phpstan-ignore function.notFound
+		$this->assertFalse( wp_next_scheduled( 'perfhfc_cleanup' ) );
+		$pending = as_get_scheduled_actions( // @phpstan-ignore function.notFound
+			array(
+				'hook'   => 'perfhfc_cleanup',
+				'group'  => 'perfhfc',
+				'status' => 'pending',
+			)
+		);
+		$this->assertCount( 1, $pending );
+		Jobs::unschedule_all();
+		$this->assertFalse( as_has_scheduled_action( 'perfhfc_cleanup', array(), 'perfhfc' ) ); // @phpstan-ignore function.notFound
+	}
+
 	public function test_held_lock_blocks_and_stale_lock_is_taken_over() {
 		add_option( 'perfhfc_joblock_cleanup', time(), '', false );
 		Jobs::run( 'cleanup' );
