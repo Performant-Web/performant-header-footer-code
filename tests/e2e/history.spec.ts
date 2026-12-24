@@ -31,7 +31,7 @@ test.describe( 'The History tab (F3)', () => {
 			cm ? ( cm.setValue( code ), cm.save() ) : ( el.value = code );
 		}, NEW_GA );
 		await page.getByRole( 'button', { name: 'Save snippet' } ).click();
-		await expect( page.locator( '[data-perfhfc-notice]' ) ).toContainText( 'Snippet saved.' );
+		await expect( page.locator( '[data-perfhfc-notice]', { hasText: 'Snippet saved.' } ) ).toBeVisible();
 
 		await page.getByRole( 'link', { name: 'History', exact: true } ).click();
 		const line = page.locator( 'table.widefat tbody tr' ).first();
@@ -55,7 +55,7 @@ test.describe( 'The History tab (F3)', () => {
 		await expect( page.locator( '[data-perfhfc-notice]' ) ).toContainText( 'Nothing changes until you save.' );
 		await expect( page.locator( '#perfhfc-code' ) ).toHaveValue( /G-TEST123/ );
 		await page.getByRole( 'button', { name: 'Save snippet' } ).click();
-		await expect( page.locator( '[data-perfhfc-notice]' ) ).toContainText( 'Snippet saved.' );
+		await expect( page.locator( '[data-perfhfc-notice]', { hasText: 'Snippet saved.' } ) ).toBeVisible();
 		await page.getByRole( 'link', { name: 'History', exact: true } ).click();
 		const line = page.locator( 'table.widefat tbody tr' ).first();
 		await expect( line ).toContainText( 'Edited' );

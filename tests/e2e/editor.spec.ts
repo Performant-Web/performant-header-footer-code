@@ -42,7 +42,8 @@ test.describe( 'The editor (F1)', () => {
 			}
 		}, GA );
 		await page.getByRole( 'button', { name: 'Save snippet' } ).click();
-		const notice = page.locator( '[data-perfhfc-notice]' );
+		// The list also carries the alert offer (#52), a notice of ours too: pick the result notice by its text.
+		const notice = page.locator( '[data-perfhfc-notice]', { hasText: 'Snippet saved.' } );
 		await expect( notice ).toContainText( 'Snippet saved.' );
 		await expect( notice ).toContainText( 'Hosts named in the code (may be incomplete): www.googletagmanager.com' );
 		await expect( page.locator( 'table.widefat tbody tr' ).first() ).toContainText( 'www.googletagmanager.com' );
@@ -66,7 +67,7 @@ test.describe( 'The editor (F1)', () => {
 		await second.goto( editHref );
 		await page.locator( '#perfhfc-title' ).fill( 'First' );
 		await page.getByRole( 'button', { name: 'Save snippet' } ).click();
-		await expect( page.locator( '[data-perfhfc-notice]' ) ).toContainText( 'Snippet saved.' );
+		await expect( page.locator( '[data-perfhfc-notice]', { hasText: 'Snippet saved.' } ) ).toBeVisible();
 		await second.locator( '#perfhfc-title' ).fill( 'Second' );
 		await second.getByRole( 'button', { name: 'Save snippet' } ).click();
 		await expect( second.locator( '[data-perfhfc-notice]' ) ).toContainText( 'Someone else changed this snippet' );
@@ -88,7 +89,7 @@ test.describe( 'The editor (F1)', () => {
 		const deleteHref = editHref.replace( 'view=edit', 'view=delete' );
 		await page.goto( deleteHref );
 		await page.getByRole( 'button', { name: 'Delete' } ).click();
-		await expect( page.locator( '[data-perfhfc-notice]' ) ).toContainText( 'Snippet deleted.' );
+		await expect( page.locator( '[data-perfhfc-notice]', { hasText: 'Snippet deleted.' } ) ).toBeVisible();
 	} );
 
 	test( 'the trust line is above the code box with JavaScript off', async ( { browser } ) => {
