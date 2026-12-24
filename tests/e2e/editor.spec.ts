@@ -31,6 +31,8 @@ test.describe( 'The editor (F1)', () => {
 		await page.getByRole( 'link', { name: 'Add snippet' } ).first().click();
 		await expect( page.locator( '#perfhfc-trust + .CodeMirror, #perfhfc-trust + textarea' ).first() ).toBeVisible();
 		await expect( page.locator( '#perfhfc-trust' ) ).toHaveText( TRUST );
+		// The reviewer compares these with the issue's layout (#43).
+		await test.info().attach( 'editor-add-view', { body: await page.screenshot( { fullPage: true } ), contentType: 'image/png' } );
 		await page.locator( '#perfhfc-title' ).fill( 'Analytics' );
 		await page.evaluate( ( code ) => {
 			const cm = ( document.querySelector( '.CodeMirror' ) as any )?.CodeMirror;
@@ -47,6 +49,7 @@ test.describe( 'The editor (F1)', () => {
 		await expect( notice ).toContainText( 'Snippet saved.' );
 		await expect( notice ).toContainText( 'Hosts named in the code (may be incomplete): www.googletagmanager.com' );
 		await expect( page.locator( 'table.widefat tbody tr' ).first() ).toContainText( 'www.googletagmanager.com' );
+		await test.info().attach( 'snippets-list', { body: await page.screenshot( { fullPage: true } ), contentType: 'image/png' } );
 
 		// PHP is refused and the code stays in the field.
 		await page.getByRole( 'link', { name: 'Add snippet' } ).first().click();
