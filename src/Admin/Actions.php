@@ -31,8 +31,8 @@ final class Actions {
 			add_action( 'admin_post_perfhfc_' . $action, array( self::class, $action ) );
 		}
 		add_action( 'admin_post_perfhfc_open', array( self::class, 'open' ) );
-		add_action( 'admin_post_perfhfc_alerts', array( self::class, 'alerts' ) );
-		add_action( 'admin_post_perfhfc_keep_data', array( self::class, 'keep_data' ) );
+		add_action( 'admin_post_perfhfc_alerts', array( SettingsActions::class, 'alerts' ) );
+		add_action( 'admin_post_perfhfc_keep_data', array( SettingsActions::class, 'keep_data' ) );
 	}
 
 	/**
@@ -69,74 +69,6 @@ final class Actions {
 			default:
 				self::refuse( self::failure( $result ), $input, 'gone' === $result['status'] ? 0 : $id );
 		}
-	}
-
-	/**
-	 * The alert switch and address, and the offer's "No thanks" (F5).
-	 */
-	public static function alerts(): void {
-		self::guard_setting( 'alerts' );
-		if ( isset( $_POST['dismiss'] ) ) {
-			self::dismiss_offer();
-			self::redirect( array() );
-		}
-		$old = ChangeService::settings();
-		$to  = isset( $_POST['alerts_to'] ) ? sanitize_email( wp_unslash( $_POST['alerts_to'] ) ) : '';
-		$on  = ! empty( $_POST['alerts'] );
-		if ( ! is_email( $to ) ) {
-			$typed = isset( $_POST['alerts_to'] ) ? sanitize_text_field( wp_unslash( $_POST['alerts_to'] ) ) : '';
-			self::stash( 'Enter a valid email address.', array( 'alerts_to' => $typed ) );
-			self::redirect( array() );
-		}
-		$action = $on !== $old['alerts'] ? ( $on ? 'alerts_on' : 'alerts_off' ) : 'alerts_to';
-		self::finish_setting( $action, array( 'alerts' => $on, 'alerts_to' => $to ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
-	}
-
-	/**
-	 * "Keep snippets and history when the plugin is deleted" (F6).
-	 */
-	public static function keep_data(): void {
-		self::guard_setting( 'keep_data' );
-		self::finish_setting( 'keep_data', array( 'keep_data' => ! empty( $_POST['keep_data'] ) ) );
-	}
-
-	/**
-	 * Nonce, then permission, for the two settings forms (their nonce has no snippet ID).
-	 *
-	 * @param string $action Action without the prefix.
-	 */
-	private static function guard_setting( string $action ): void {
-		self::guard( $action, 0, false );
-	}
-
-	/**
-	 * Commit a setting change and redirect with its message.
-	 *
-	 * @param string               $action    ChangeService setting action.
-	 * @param array<string, mixed> $submitted Values.
-	 */
-	private static function finish_setting( string $action, array $submitted ): void {
-		$result = ChangeService::commit_setting( $action, $submitted );
-		if ( 'db_error' === $result['status'] ) {
-			self::stash( self::failure( $result ), array() );
-			self::redirect( array() );
-		}
-		if ( ! empty( $_POST['offer'] ) ) {
-			self::dismiss_offer();
-		}
-		if ( 'saved' === $result['status'] ) {
-			self::redirect( array( 'perfhfc_msg' => $action ) );
-		}
-		self::redirect( array( 'perfhfc_msg' => 'unchanged' ) );
-	}
-
-	/**
-	 * The offer has been answered: not a change, so no history entry and no email.
-	 */
-	private static function dismiss_offer(): void {
-		$settings                    = ChangeService::settings();
-		$settings['offer_dismissed'] = true;
-		update_option( 'perfhfc_settings', $settings, false );
 	}
 
 	/**
@@ -249,7 +181,7 @@ final class Actions {
 	 * @param int    $id        Snippet ID.
 	 * @param bool   $view_only Whether view permission is enough.
 	 */
-	private static function guard( string $action, int $id, bool $view_only ): void {
+	public static function guard( string $action, int $id, bool $view_only ): void {
 		check_admin_referer( 'perfhfc_' . $action . '_' . $id );
 		if ( ! ( $view_only ? Permissions::can_view() : Permissions::can_edit() ) ) {
 			wp_die( esc_html( "You can't change snippets on this site." ), '', array( 'response' => 403 ) );
@@ -287,7 +219,7 @@ final class Actions {
 	 * @param array<string, mixed> $result From ChangeService.
 	 * @return string
 	 */
-	private static function failure( array $result ): string {
+	public static function failure( array $result ): string {
 		switch ( $result['status'] ) {
 			case 'conflict':
 				return sprintf( 'Someone else changed this snippet since you opened it (%s, %s). Your version is below: copy it, reload, and apply your change again.', $result['by'], $result['at'] );
@@ -325,7 +257,7 @@ final class Actions {
 	 * @param string               $message Message.
 	 * @param array<string, mixed> $values  Submitted fields.
 	 */
-	private static function stash( string $message, array $values ): void {
+	public static function stash( string $message, array $values ): void {
 		set_transient(
 			'perfhfc_form_' . get_current_user_id(),
 			array(
@@ -341,7 +273,7 @@ final class Actions {
 	 *
 	 * @param array<string, string|int> $args Query args.
 	 */
-	private static function redirect( array $args ): void {
+	public static function redirect( array $args ): void {
 		wp_safe_redirect( Screen::url( $args ) );
 		exit;
 	}
