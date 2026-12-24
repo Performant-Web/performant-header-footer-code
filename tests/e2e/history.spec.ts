@@ -50,10 +50,12 @@ test.describe( 'The History tab (F3)', () => {
 	test( 'Open in the editor fills the earlier code, and Save makes a new Edited line', async ( { page } ) => {
 		await page.goto( `${ SCREEN }&tab=history` );
 		const added = page.locator( 'table.widefat tbody tr', { hasText: 'Added' } ).filter( { hasText: 'Fixture GA tag' } ).first();
+		await test.info().attach( 'history-line-with-open-link', { body: await added.screenshot(), contentType: 'image/png' } );
 		await added.getByRole( 'link', { name: 'Open in the editor' } ).click();
 		await expect( page.locator( '#perfhfc-trust' ) ).toBeVisible();
 		await expect( page.locator( '[data-perfhfc-notice]' ) ).toContainText( 'Nothing changes until you save.' );
 		await expect( page.locator( '#perfhfc-code' ) ).toHaveValue( /G-TEST123/ );
+		await test.info().attach( 'editor-with-version-notice', { body: await page.screenshot(), contentType: 'image/png' } );
 		await page.getByRole( 'button', { name: 'Save snippet' } ).click();
 		await expect( page.locator( '[data-perfhfc-notice]', { hasText: 'Snippet saved.' } ) ).toBeVisible();
 		await page.getByRole( 'link', { name: 'History', exact: true } ).click();

@@ -241,4 +241,42 @@ class OpenInEditorTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Open in the editor', $this->history_tab() );
 		$this->assertSame( 'die:403', $this->open( $entry ) );
 	}
+
+	public function test_a_request_with_no_nonce_at_all_is_refused_and_changes_nothing(): void {
+		list( , $entry ) = $this->edited_twice();
+		$before          = $this->counts();
+		$_GET            = array(
+			'action' => 'perfhfc_open',
+			'entry'  => $entry,
+		);
+		$_REQUEST        = $_GET;
+		$this->location  = '';
+		$result          = 'none';
+		try {
+			do_action( 'admin_post_perfhfc_open' );
+		} catch ( \RuntimeException $e ) {
+			$result = 'redirect';
+		} catch ( WPDieException $e ) {
+			$result = 'die:' . explode( ':', $e->getMessage() )[0];
+		}
+		$this->assertSame( 'die:403', $result );
+		$this->assertSame( '', $this->location );
+		$this->assertSame( $before, $this->counts() );
+	}
+
+	public function test_a_row_over_70000_bytes_is_too_big_even_when_its_code_is_small(): void {
+		list( , $entry ) = $this->edited_twice();
+		$this->set_after( $entry, (string) wp_json_encode( array( 'code' => str_repeat( 'a', 30000 ), 'pad' => str_repeat( 'b', 45000 ) ) ) );
+		$this->assertSame( 'too_big', History::open_values( $entry )['reason'] );
+		$this->assertSame( 'redirect', $this->open( $entry ) );
+		$this->assertStringContainsString( 'tab=history', $this->location );
+	}
+
+	public function test_a_row_without_a_string_code_is_incomplete(): void {
+		list( , $entry ) = $this->edited_twice();
+		$this->set_after( $entry, (string) wp_json_encode( array( 'title' => 'GA' ) ) );
+		$this->assertSame( 'incomplete', History::open_values( $entry )['reason'] );
+		$this->set_after( $entry, (string) wp_json_encode( array( 'code' => 5 ) ) );
+		$this->assertSame( 'incomplete', History::open_values( $entry )['reason'] );
+	}
 }
