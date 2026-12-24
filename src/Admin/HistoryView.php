@@ -66,7 +66,7 @@ final class HistoryView {
 			return;
 		}
 		self::filter_form( $filter );
-		echo '<table class="widefat striped"><thead><tr>';
+		echo '<div style="overflow-x:auto;max-width:100%;position:relative"><table class="widefat striped"><thead><tr>';
 		foreach ( array( 'When', 'Who', 'Action', 'Snippet', 'Fields changed' ) as $column ) {
 			echo '<th scope="col">' . esc_html( $column ) . '</th>';
 		}
@@ -74,7 +74,7 @@ final class HistoryView {
 		foreach ( History::list( $filter, $page, self::PER_PAGE ) as $entry ) {
 			self::line( $entry );
 		}
-		echo '</tbody></table>';
+		echo '</tbody></table></div>';
 		self::pages( $filter, $page, (int) ceil( $total / self::PER_PAGE ) );
 	}
 
@@ -91,7 +91,7 @@ final class HistoryView {
 		$choices += History::snippet_choices();
 		echo '<form method="get" action="' . esc_url( admin_url( 'options-general.php' ) ) . '" class="tablenav top">';
 		echo '<input type="hidden" name="page" value="' . esc_attr( Screen::SLUG ) . '"><input type="hidden" name="tab" value="history">';
-		echo '<label for="perfhfc-snippet" class="screen-reader-text">Snippet</label><select id="perfhfc-snippet" name="snippet">';
+		echo '<label for="perfhfc-snippet" class="screen-reader-text">Snippet</label><select id="perfhfc-snippet" name="snippet" style="max-width:100%">';
 		foreach ( $choices as $key => $label ) {
 			echo '<option value="' . esc_attr( (string) $key ) . '"' . selected( (string) $current, (string) $key, false ) . '>' . esc_html( $label ) . '</option>';
 		}

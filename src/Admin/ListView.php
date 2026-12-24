@@ -40,7 +40,7 @@ final class ListView {
 		$rows   = Snippets::list( $status );
 		$latest = History::latest_for( array_column( $rows, 'id' ) );
 		$live   = self::live_ids( $rows );
-		echo '<table class="widefat striped"><thead><tr>';
+		echo '<div style="overflow-x:auto;max-width:100%;position:relative"><table class="widefat striped"><thead><tr>';
 		foreach ( array( 'Title', 'Where', 'Pages', 'Visitors', 'Order', 'Status', 'Hosts', 'Last changed' ) as $column ) {
 			echo '<th scope="col">' . esc_html( $column ) . '</th>';
 		}
@@ -48,7 +48,7 @@ final class ListView {
 		foreach ( $rows as $row ) {
 			self::row( $row, $latest[ $row['id'] ] ?? null, $live, $can_edit );
 		}
-		echo '</tbody></table>';
+		echo '</tbody></table></div>';
 		echo SettingsView::foot(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 	}
 
