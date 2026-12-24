@@ -246,7 +246,7 @@ final class Screen {
 		}
 		$ignored = isset( $_GET['perfhfc_ignored'] ) ? (string) preg_replace( '/[^A-Za-z0-9,]/', '', (string) wp_unslash( $_GET['perfhfc_ignored'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitised by the pattern.
 		$ignored = substr( $ignored, 0, 200 );
-		return $out . ( '' === $ignored ? '' : '<p>' . esc_html( 'Ignored: ' . $ignored ) . '</p>' );
+		return $out . ( '' === $ignored ? '' : '<p>' . esc_html( 'Ignored: ' . str_replace( ',', ', ', $ignored ) ) . '</p>' );
 	}
 
 	/**
