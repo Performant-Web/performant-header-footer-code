@@ -119,6 +119,21 @@ class AlertsScreenTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( self::OFFER, $this->render() );
 	}
 
+	/**
+	 * Multisite: a site administrator who is not a super admin can view but not edit (SPEC F4), so no offer.
+	 */
+	public function test_offer_is_not_shown_to_a_multisite_site_admin() {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only: run the multisite suite.' );
+		}
+		$site_admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $site_admin );
+		$this->assertFalse( current_user_can( 'unfiltered_html' ) );
+		$html = $this->render();
+		$this->assertStringNotContainsString( self::OFFER, $html );
+		$this->assertStringContainsString( 'Change alerts are off.', $html );
+	}
+
 	public function test_no_thanks_writes_no_entry_and_no_email_and_hides_the_offer() {
 		$mails = 0;
 		add_filter( 'pre_wp_mail', static function () use ( &$mails ) {
