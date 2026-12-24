@@ -177,6 +177,12 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'view=delete&#038;id=' . $id, $html );
 	}
 
+	public function test_ignored_ids_are_listed_with_a_space_after_each_comma() {
+		$this->as_admin();
+		$html = $this->render( array( 'perfhfc_msg' => 'saved', 'perfhfc_ignored' => '99999,abc' ) );
+		$this->assertStringContainsString( 'Ignored: 99999, abc', $html ); // SPEC F1.
+	}
+
 	public function test_viewer_sees_plain_titles_and_only_turn_off() {
 		$id = $this->row( array( 'title' => 'Viewed' ) );
 		$this->row( array( 'title' => 'Off one', 'status' => 'off' ) );
