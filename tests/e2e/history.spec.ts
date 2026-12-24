@@ -65,3 +65,15 @@ test.describe( 'The History tab (F3)', () => {
 		await expect( line.locator( 'td' ).nth( 4 ) ).toContainText( 'code' );
 	} );
 } );
+
+test.describe( 'Narrow screens', () => {
+	test( 'Snippets and History tables fit a 390 px viewport', async ( { page } ) => {
+		await page.setViewportSize( { width: 390, height: 800 } );
+		const overflow = () => page.evaluate( () => document.documentElement.scrollWidth - window.innerWidth );
+		await page.goto( SCREEN );
+		expect( await overflow() ).toBeLessThanOrEqual( 0 );
+		await page.getByRole( 'link', { name: 'History', exact: true } ).click();
+		await expect( page.locator( 'table.widefat tbody tr' ).first() ).toBeVisible();
+		expect( await overflow() ).toBeLessThanOrEqual( 0 );
+	} );
+} );
