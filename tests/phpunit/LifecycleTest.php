@@ -219,6 +219,36 @@ class LifecycleTest extends WP_UnitTestCase {
 		wp_delete_site( $id );
 	}
 
+	public function test_new_site_schedules_its_own_cleanup() {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		$network_active = static fn() => array( plugin_basename( PERFHFC_FILE ) => 1 );
+		add_filter( 'pre_site_option_active_sitewide_plugins', $network_active );
+		$id             = self::factory()->blog->create();
+		remove_filter( 'pre_site_option_active_sitewide_plugins', $network_active );
+		switch_to_blog( $id );
+		$this->assertNotFalse( wp_next_scheduled( 'perfhfc_cleanup' ) );
+		restore_current_blog();
+		wp_delete_site( $id );
+	}
+
+	public function test_ensure_site_schedules_cleanup_once_for_an_existing_site() {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		$id = self::factory()->blog->create();
+		switch_to_blog( $id );
+		$this->assertFalse( wp_next_scheduled( 'perfhfc_cleanup' ) );
+		Lifecycle::ensure_site();
+		$first = wp_next_scheduled( 'perfhfc_cleanup' );
+		$this->assertNotFalse( $first );
+		Lifecycle::ensure();
+		$this->assertSame( $first, wp_next_scheduled( 'perfhfc_cleanup' ) );
+		restore_current_blog();
+		wp_delete_site( $id );
+	}
+
 	public function test_activation_schedules_cleanup_once_and_deactivation_clears_it() {
 		Lifecycle::activate();
 		$this->assertNotFalse( wp_next_scheduled( 'perfhfc_cleanup' ) );

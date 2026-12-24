@@ -79,9 +79,13 @@ class CleanupJobTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $this->rows() );
 	}
 
+	/**
+	 * A run that needs both deletes (old rows for the age delete, and more than the cap kept) issues exactly 2.
+	 */
 	public function test_at_most_two_deletes_each_limited() {
-		$this->add( 1005, 400 );
-		$this->add( 5, 0 );
+		global $wpdb;
+		$this->add( 500, 400 );
+		$this->add( 1100, 0 );
 		$deletes = array();
 		$spy     = static function ( $sql ) use ( &$deletes ) {
 			if ( 0 === strpos( $sql, 'DELETE' ) && false !== strpos( $sql, History::table() ) ) {
@@ -92,10 +96,12 @@ class CleanupJobTest extends WP_UnitTestCase {
 		add_filter( 'query', $spy );
 		CleanupJob::run( 0.0 );
 		remove_filter( 'query', $spy );
-		$this->assertLessThanOrEqual( 2, count( $deletes ) );
+		$this->assertCount( 2, $deletes );
 		foreach ( $deletes as $sql ) {
 			$this->assertStringContainsString( 'LIMIT 5000', $sql );
 		}
+		$this->assertSame( 1000, $this->rows() );
+		$this->assertSame( 0, (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . History::table() . " WHERE created_at < '" . gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ) . "'" ) );
 	}
 
 	public function test_nothing_to_delete_changes_nothing() {
