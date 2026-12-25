@@ -26,6 +26,7 @@ class ScreenTest extends WP_UnitTestCase {
 		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
 		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
 		$this->wipe();
+		$this->wipe_terms();
 		Lifecycle::activate();
 		$_GET = array();
 	}
@@ -34,7 +35,15 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->wipe();
 		$_GET = array();
 		unregister_post_type( 'product' );
+		$this->wipe_terms();
 		parent::tear_down();
+	}
+
+	private function wipe_terms(): void {
+		// The tables are real, not temporary, so terms outlive a test.
+		foreach ( get_terms( array( 'taxonomy' => array( 'category', 'post_tag' ), 'hide_empty' => false, 'exclude' => array( 1 ) ) ) as $term ) {
+			wp_delete_term( $term->term_id, $term->taxonomy );
+		}
 	}
 
 	private function wipe(): void {
@@ -238,5 +247,77 @@ class ScreenTest extends WP_UnitTestCase {
 		$html   = $this->render();
 		$this->assertLessThanOrEqual( 10, $wpdb->num_queries - $before );
 		$this->assertStringContainsString( 'S99', $html );
+	}
+
+	public function test_editor_lists_term_checklists_and_archive_kinds_escaped() {
+		$this->as_admin();
+		$cat  = self::factory()->category->create( array( 'name' => 'News' ) );
+		$tag  = self::factory()->tag->create( array( 'name' => '</script><b>x' ) );
+		$html = $this->render( array( 'view' => 'add' ) );
+		$this->assertStringContainsString( '<legend>Categories</legend>', $html );
+		$this->assertStringContainsString( '<legend>Tags</legend>', $html );
+		$this->assertStringContainsString( 'value="category:' . $cat . '"', $html );
+		$this->assertStringContainsString( 'value="post_tag:' . $tag . '"', $html );
+		$this->assertStringNotContainsString( '<b>x', $html );
+		foreach ( array( 'Category, tag and other term archives', 'Author archives', 'Date archives', 'Post type archives' ) as $label ) {
+			$this->assertStringContainsString( $label, $html );
+		}
+		$this->assertStringContainsString( 'value="archives"', $html );
+	}
+
+	public function test_editor_without_terms_says_so() {
+		$this->as_admin();
+		add_filter( 'get_terms', '__return_empty_array' );
+		$html = $this->render( array( 'view' => 'add' ) );
+		remove_filter( 'get_terms', '__return_empty_array' );
+		$this->assertStringContainsString( 'No categories, tags or other terms exist yet.', $html );
+	}
+
+	public function test_refused_terms_save_keeps_ticks() {
+		$user = $this->as_admin();
+		$cat  = self::factory()->category->create( array( 'name' => 'News' ) );
+		set_transient(
+			'perfhfc_form_' . $user,
+			array(
+				'values'  => array( 'rule' => 'terms', 'terms' => array( 'category:' . $cat ), 'archives' => array( 'date' ) ),
+				'message' => 'Nope.',
+			)
+		);
+		$html = $this->render( array( 'view' => 'add' ) );
+		$this->assertMatchesRegularExpression( '#value="category:' . $cat . '" checked#', $html );
+		$this->assertMatchesRegularExpression( '#value="date" checked#', $html );
+	}
+
+	public function test_list_words_for_terms_and_archives() {
+		global $wpdb;
+		$this->as_admin();
+		$a = self::factory()->category->create();
+		$b = self::factory()->category->create();
+		$c = self::factory()->tag->create();
+		$this->row( array( 'rule' => 'terms', 'rule_values' => "category:$a,category:$b,post_tag:$c" ) );
+		$this->row( array( 'rule' => 'terms', 'rule_values' => "category:$a" ) );
+		$this->row( array( 'rule' => 'archives', 'rule_values' => 'date' ) );
+		$before = $wpdb->num_queries;
+		$html   = $this->render();
+		$this->assertStringContainsString( 'Posts and archives of 3 terms', $html );
+		$this->assertStringContainsString( 'Posts and archives of 1 term<', $html );
+		$this->assertStringContainsString( 'Archive pages', $html );
+		$one = $wpdb->num_queries - $before;
+		wp_delete_term( $c, 'post_tag' );
+		$this->assertStringContainsString( 'of 2 terms', $this->render() );
+		wp_delete_term( $a, 'category' );
+		wp_delete_term( $b, 'category' );
+		$this->assertStringContainsString( 'of 0 terms', $this->render() );
+		$this->assertGreaterThan( 0, $one );
+	}
+
+	public function test_term_checklist_is_capped_at_200_most_used_first() {
+		$this->as_admin();
+		$ids = self::factory()->category->create_many( 201 );
+		$top = self::factory()->category->create( array( 'name' => 'Top' ) );
+		wp_set_object_terms( self::factory()->post->create(), array( $top ), 'category' );
+		$html = $this->render( array( 'view' => 'add' ) );
+		$this->assertSame( 200, preg_match_all( '#name="terms\[\]" value="category:#', $html ) );
+		$this->assertLessThan( strpos( $html, 'value="category:' . $ids[0] . '"' ), strpos( $html, 'value="category:' . $top . '"' ) );
 	}
 }

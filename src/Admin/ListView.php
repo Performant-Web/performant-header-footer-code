@@ -40,13 +40,14 @@ final class ListView {
 		$rows   = Snippets::list( $status );
 		$latest = History::latest_for( array_column( $rows, 'id' ) );
 		$live   = self::live_ids( $rows );
+		$terms  = self::live_terms( $rows );
 		echo '<div style="overflow-x:auto;max-width:100%;position:relative"><table class="widefat striped"><thead><tr>';
 		foreach ( array( 'Title', 'Where', 'Pages', 'Visitors', 'Order', 'Status', 'Hosts', 'Last changed' ) as $column ) {
 			echo '<th scope="col">' . esc_html( $column ) . '</th>';
 		}
 		echo '</tr></thead><tbody>';
 		foreach ( $rows as $row ) {
-			self::row( $row, $latest[ $row['id'] ] ?? null, $live, $can_edit );
+			self::row( $row, $latest[ $row['id'] ] ?? null, $live + $terms, $can_edit );
 		}
 		echo '</tbody></table></div>';
 		echo SettingsView::foot(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
@@ -78,7 +79,7 @@ final class ListView {
 	 *
 	 * @param array<string, mixed>                               $row      Snippet.
 	 * @param array{user_login: string, created_at: string}|null $latest   Newest history entry.
-	 * @param array<int, true>                                   $live     IDs of posts that exist and are not trashed.
+	 * @param array<int|string, true>                            $live     IDs of posts that exist and are not trashed.
 	 * @param bool                                               $can_edit Whether the user can edit.
 	 */
 	private static function row( array $row, ?array $latest, array $live, bool $can_edit ): void {
@@ -144,8 +145,8 @@ final class ListView {
 	/**
 	 * The Pages column in words.
 	 *
-	 * @param array<string, mixed> $row  Snippet.
-	 * @param array<int, true>     $live Live post IDs.
+	 * @param array<string, mixed>    $row  Snippet.
+	 * @param array<int|string, true> $live Live post IDs and term pairs.
 	 * @return string
 	 */
 	private static function pages( array $row, array $live ): string {
@@ -159,6 +160,11 @@ final class ListView {
 				return sprintf( 'All but %d pages', count( array_intersect_key( array_flip( array_map( 'intval', $values ) ), $live ) ) );
 			case 'post_types':
 				return self::join( array_map( array( self::class, 'type_label' ), $values ) );
+			case 'terms':
+				$left = array_intersect_key( array_flip( $values ), $live );
+				return sprintf( 'Posts and archives of %d %s', count( $left ), 1 === count( $left ) ? 'term' : 'terms' );
+			case 'archives':
+				return 'Archive pages';
 			default:
 				return 'Everywhere';
 		}
@@ -216,6 +222,41 @@ final class ListView {
 			)
 		);
 		return array_fill_keys( array_map( 'intval', $found ), true );
+	}
+
+	/**
+	 * The "taxonomy:id" pairs the term rules name that still exist, in one query for all rows.
+	 *
+	 * @param list<array<string, mixed>> $rows Snippets.
+	 * @return array<string, true> Keyed by pair.
+	 */
+	private static function live_terms( array $rows ): array {
+		$ids = array();
+		foreach ( $rows as $row ) {
+			if ( 'terms' === $row['rule'] ) {
+				foreach ( self::values( $row ) as $pair ) {
+					$ids[] = (int) substr( $pair, (int) strrpos( ':' . $pair, ':' ) );
+				}
+			}
+		}
+		$ids = array_values( array_unique( array_filter( $ids ) ) );
+		if ( ! $ids ) {
+			return array();
+		}
+		$found = get_terms(
+			array(
+				'taxonomy'               => get_taxonomies(),
+				'include'                => $ids,
+				'hide_empty'             => false,
+				'number'                 => 0,
+				'update_term_meta_cache' => false,
+			)
+		);
+		$live  = array();
+		foreach ( is_array( $found ) ? $found : array() as $term ) {
+			$live[ $term->taxonomy . ':' . $term->term_id ] = true;
+		}
+		return $live;
 	}
 
 	/**
