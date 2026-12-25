@@ -34,10 +34,12 @@ final class ListView {
 		if ( 0 === $counts['on'] + $counts['off'] ) {
 			// The status header carries the empty state (F1, F6).
 			echo SettingsView::foot(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			echo TransferView::section( array() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
 			return;
 		}
 		self::filters( $status, $counts );
-		$rows   = Snippets::list( $status );
+		$all    = Snippets::list();
+		$rows   = null === $status ? $all : array_values( array_filter( $all, static fn( $row ) => $row['status'] === $status ) );
 		$latest = History::latest_for( array_column( $rows, 'id' ) );
 		$live   = self::live_ids( $rows );
 		$terms  = self::live_terms( $rows );
@@ -51,6 +53,7 @@ final class ListView {
 		}
 		echo '</tbody></table></div>';
 		echo SettingsView::foot(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		echo TransferView::section( $all ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
 	}
 
 	/**
