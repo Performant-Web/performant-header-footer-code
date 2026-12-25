@@ -7,7 +7,7 @@
 | Slug | `performant-header-footer-code` (free on WordPress.org when checked 2026-12-17; recheck before submission) |
 | Status | draft |
 | Category | site-health-performance |
-| Last updated | 2026-12-19 |
+| Last updated | 2026-12-25 |
 | Minimum versions | WordPress 6.8, PHP 8.0 (factory `research/PRODUCTION_PROFILE.md`) |
 | Research | factory `research/performant-header-footer-code.md` (figures of 2026-12-17), rechecked in §4 and §16 |
 | Taste and defaults | factory [`design-guidance.md`](https://github.com/Performant-Web/factory/blob/main/design-guidance.md) |
@@ -81,6 +81,13 @@ Pages read on the dates in §16 (wordpress.org serves a stored copy; its date is
 | Save snippets to a cloud library (WPCode) | not doing: nothing leaves the site | §13 |
 | Print as an external file instead of inline (Simple Custom CSS and JS) | not doing: the plugin writes no files (Must never 1) | §7 |
 | *Paid in WPCode:* code revisions | **free** in ours | F3 |
+| Categories, tags, archive pages (both) | **v0.2**: posts and archives of chosen terms, and archive pages by kind; this is the "later" row above | F7 |
+| Latest posts only, with a count (Header Footer Code Manager) | **v0.2**: the newest 1 to 20 published posts; this is the "later" row above | F8 |
+| Specific URLs (WPCode) | **v0.2**: a list of addresses, each exact or ending in `*`; this is the "later for URLs" row above. Roles and referrer stay not doing | F9 |
+| Page-specific snippets from the post editor (WPCode) | **v0.2**: a box in the post editor that lists the snippets set for that page and starts a new one for it; this is the "later" row above | F10 |
+| Import and export (WPCode) | **v0.2**: export every snippet as a file; import by pasting it, every imported snippet off until the owner turns it on; this is the "later" row above | F11 |
+
+The five **v0.2** rows say what the "later" rows above become; the v0.1 rows are unchanged. Nothing in them comes from outside this document.
 
 ## 5. Search keywords
 
@@ -130,6 +137,18 @@ The plugin does the whole header and footer job for one site, and all of it is f
 - **Categories, tags, archives, URL patterns, latest posts and a box in the post editor:** parity rows marked later, added from support requests.
 - **Waiting for a visitor's consent before printing.** The plugin prints the owner's code on every matching page; see §13 for what it does and does not do about consent.
 - **Snippets for a whole multisite network.** Each site has its own snippets (§11).
+
+**v0.2 scope.** Written from what v0.1 marks *later* (Mike, 2026-12-25: v0.2 is specified now and its issues do not wait for the v0.1 release). Must never 1 to 8 hold unchanged. Where a v0.1 line above says a capability is later, the v0.2 row says what it becomes; the v0.1 lines are not reworded.
+
+| Capability | In v0.2 | Flow |
+| --- | --- | --- |
+| Page rules: posts and archives of chosen categories, tags or other terms; archive pages by kind | yes, **v0.2** | F7 |
+| Page rule: only the newest posts, with a count | yes, **v0.2** | F8 |
+| Page rule: a list of addresses | yes, **v0.2** | F9 |
+| A box in the post editor: the snippets set for this page, and "Add a snippet for this page" | yes, **v0.2** | F10 |
+| Export every snippet; import by pasting an export, every imported snippet off | yes, **v0.2** | F11 |
+
+**Still not doing in v0.2:** device, role and referrer rules (they decide per visitor on the server, as above); shortcodes; a library or cloud saving; adding or editing code from WP-CLI (so there is no WP-CLI import); content placement; a file upload for import (the export is pasted, so the plugin reads no uploaded file); several rules on one snippet (one `rule` per snippet, as in v0.1). Pro candidates stay where they are.
 
 ## 8. User flows and acceptance criteria
 
@@ -305,9 +324,124 @@ Every amber and red line has a "Learn more" link to the matching guide on perfor
 - [ ] Given Copy diagnostics, then the text contains no snippet code, title, user login or email address (checked against the fixture's values).
 - [ ] Given keyboard-only use and axe-core on both tabs and the editor, then there are no serious or critical violations.
 
+## v0.2 flows
+
+**v0.2 is done when every box in F7 to F11 is ticked** and v0.1's boxes still are. These flows continue F1 to F6: they use its words, its checks, `ChangeService::commit()` and its history. v0.2 adds no table, column, option or migration (§9, §14): a snippet's new rules are new values of `rule` and `rule_values`.
+
+**v0.2 build order.** Milestone 5: F9, F8 and F7 (`Rules`, `CodeCheck` and the editor's Pages field; they need milestone 1 only). Milestone 6: F10 (`Admin\PostBox`). Milestone 7: F11 (`Transfer`, its form actions and the Export and import section). Each milestone is independent of the release of v0.1.
+
+**F7 Terms and archive pages (v0.2).** Code: `Rules`, `CodeCheck`, `Admin\Editor`, `Admin\ListView`. Two new values of F1's Pages field, `rule` and `rule_values`:
+
+| Rule | `rule_values` | Applies when |
+| --- | --- | --- |
+| `terms` "Posts and archives of chosen categories, tags or other terms" | `<taxonomy>:<term id>` pairs, comma-separated, 50 at most (for example `category:4,post_tag:9`) | `is_singular()` and `has_term()` is true for the queried post and any listed term of that taxonomy (a term's child terms are not included); or the request is the archive of a listed term (`is_category()`, `is_tag()` or `is_tax()` with the queried term in the list) |
+| `archives` "Archive pages" | any of `taxonomy`, `author`, `date`, `post_type`, comma-separated | `taxonomy`: `is_category()`, `is_tag()` or `is_tax()`; `author`: `is_author()`; `date`: `is_date()`; `post_type`: `is_post_type_archive()` |
+
+*Editor.* "Pages" gains two options. For `terms`, a checklist per viewable taxonomy (`is_taxonomy_viewable()`, 10 taxonomies at most), each showing its 200 most-used terms; for `archives`, four checkboxes ("Category, tag and other term archives", "Author archives", "Date archives", "Post type archives"). Both are server-rendered and work without JavaScript. *List words:* "Posts and archives of 3 terms", "Archive pages". *CodeCheck's refusals, shown as in F1:*
+
+| Check | Message |
+| --- | --- |
+| `terms` with none ticked, or none that names an existing term of a viewable taxonomy | "Tick at least one term." |
+| `terms` with a term deleted since the form opened, among others that exist | the snippet saves with the existing ones and says "Ignored: category:99" |
+| `archives` with none ticked | "Tick at least one kind of archive." |
+| more than 50 terms, an unknown kind, or a pair that isn't `<taxonomy>:<id>` | "<Field> has a value this plugin doesn't accept." |
+
+*Empty state:* on a site where no viewable taxonomy has a term, the `terms` option shows "No categories, tags or other terms exist yet." instead of a checklist, and saving it is refused with "Tick at least one term." *Permission states:* as F4: only a user who can edit sees the editor; a user who can view sees the list words. *Error and later states:* a term deleted after the save, or a taxonomy no longer registered, is ignored at print time (the list says "Posts and archives of 0 terms" when none is left); a failed commit is F1's.
+
+- [ ] Given a snippet with `terms` = the category "News" (id 4), then it prints on a post in "News", on the "News" archive, and on neither a post outside it nor the archive of another category.
+- [ ] Given a snippet with `terms` = the parent category "World" and a post only in its child "Europe", then the snippet does not print on that post.
+- [ ] Given `archives` = `author` and `date`, then it prints on an author archive and a month archive and on neither the home page nor a category archive.
+- [ ] Given `archives` with none ticked, then the save is refused with "Tick at least one kind of archive." and the code stays in the field.
+- [ ] Given `terms` with `category:4` and `category:99999`, then it saves with `category:4` and says "Ignored: category:99999".
+- [ ] Given a site whose viewable taxonomies have no term at all, then the editor shows "No categories, tags or other terms exist yet." and saving `terms` is refused with "Tick at least one term."
+- [ ] Given a snippet with `terms` whose term is later deleted, then it prints nowhere and the list says "Posts and archives of 0 terms".
+
+**F8 Latest posts (v0.2).** Code: `Rules`, `CodeCheck`, `Admin\Editor`, `Admin\ListView`. A new value of the Pages field: `latest`, "Only the newest posts", with `rule_values` a whole number from 1 to 20 (default 5). It applies when `is_singular( 'post' )` and the queried post is one of the newest N published posts of type `post`, newest first by date and then by id. The IDs come from one `WP_Query` (`fields` `ids`, `no_found_rows`, N posts), which core caches against the posts' last-changed time, so it costs one query without a persistent object cache and none with one. Other post types are an open question (§15). *List words:* "Newest 5 posts". The editor shows a number field with "How many of the newest posts". *Refusals:* a value that is not a whole number from 1 to 20 gets "<Field> has a value this plugin doesn't accept." *States:* with no published post the snippet prints nowhere and the list row says "No published posts yet."; when a newer post is published the oldest of the N stops printing the snippet at the next page build, and a page cache keeps the old copy until it is purged (said in the readme with §13's other cache limit); a draft, private or scheduled post is not counted. Permissions: as F7.
+
+- [ ] Given three published posts and `latest` = 2, then the snippet prints on the two newest posts and not on the oldest, a page, or the home page.
+- [ ] Given the same, when a fourth post is published, then the second-newest of the earlier three stops printing it, and the new post prints it.
+- [ ] Given `latest` = 0 or 21 or `abc`, then the save is refused with "<Field> has a value this plugin doesn't accept."
+- [ ] Given a site with no published post, then the snippet saves, prints nowhere, and the list says "No published posts yet."
+- [ ] Given a draft post that is newer than the others, then it does not take a place among the N.
+
+**F9 Addresses (v0.2).** Code: `Rules`, `CodeCheck`, `Admin\Editor`, `Admin\ListView`. A new value of the Pages field: `urls`, "Only these addresses", with `rule_values` a list of up to 20 addresses, one per line (the one value stored newline-separated). An address starts with `/`, is 200 characters or fewer, and has no `?` or `#`; one `*`, at the very end, means "starts with". The request's address is its path with the path of the site's own address removed (a site in a subfolder is compared from its root), the query string and fragment ignored, percent-encoding decoded, compared case-sensitively; a trailing `/` is ignored on both sides, except for the root `/`. `/shop` matches `/shop` and `/shop/`; `/shop/*` matches `/shop/boots` and not `/shop`; `/` matches only the root. It applies on any front-end page, including a 404 page, because it reads the address and not the main query. *List words:* "Only 3 addresses". *The editor* has a text area with the hint "One address per line, like /shop or /blog/*". Blank lines and repeated addresses are dropped. *Refusals:*
+
+| Check | Message |
+| --- | --- |
+| No address left | "Enter at least one address." |
+| A line that does not start with `/`, has `?` or `#`, a `*` that is not last, or is over 200 characters | "Address <n> must start with /, have no ? or #, and use * only at the end." |
+| More than 20 addresses | "<Field> has a value this plugin doesn't accept." |
+
+*Permission states* as F7. The address is the same for a cached copy and a fresh one, so this rule is safe behind a page cache.
+
+- [ ] Given `/shop` and the pages `/shop/` and `/shop/boots/`, then it prints on the first only.
+- [ ] Given `/shop/*`, then it prints on `/shop/boots/` and not on `/shop/`.
+- [ ] Given `/pricing` and a request for `/pricing/?utm_source=x`, then it prints.
+- [ ] Given a site installed in `/blog`, `/about` and the request `/blog/about/`, then it prints.
+- [ ] Given a request for a missing page `/nope/` and `/nope`, then it prints on that 404 page.
+- [ ] Given the lines `shop` or `/a?b=1` or `/x*y`, then each is refused with the message naming its line number.
+- [ ] Given `/Shop`, then `/shop/` does not match.
+
+**F10 A box in the post editor (v0.2).** Code: `Admin\PostBox`, `Admin\Actions` (the `perfhfc_new` handler), `Admin\Editor`. On the edit screen of a post, page or other viewable post type (`is_post_type_viewable()`), in the classic and the block editor, a server-rendered meta box "Header and footer code" in the side column. It has no JavaScript and loads no asset. It shows to a user who can view (F4) and can edit that post. It lists the snippets whose `rule` is `only_ids` and whose list holds this post's ID: title (a link to the snippet's editor for a user who can edit; plain text otherwise), spot, and on or off, in the order of F6's list; then "Snippets for every page or chosen by other rules are on Settings → Header & Footer Code." with that link. For a user who can edit there is a button "Add a snippet for this page", which is a GET of `perfhfc_new` with the post ID and a nonce: it opens F1's editor (with the trust line, as in every editor) filled with Pages "only these posts or pages" and this ID, the other fields as for a new snippet; it stores nothing, and pressing Save there is F1's save. The box adds no query on a page load, only on the edit screen: one (the `only_ids` snippets).
+
+| State | The box shows |
+| --- | --- |
+| No snippet names this page | "No snippet is set for this page only." |
+| A new post not yet saved (auto-draft) | "Save this page first, then add a snippet for it." and no button |
+| The cap is reached | the cap message and the fix (F1) instead of the button |
+| A user who can view but not edit snippets | the list, without links or button, and "Only a user who may post unfiltered HTML can add or change snippets." |
+| A subscriber, or a user who cannot view | no box |
+
+`perfhfc_new` refuses with 403 for a user who cannot edit, with "This post no longer exists." for a missing post, and with "This post type isn't shown on the site, so snippets can't be added for it." for one that is not viewable.
+
+- [ ] Given an administrator on the edit screen of a page with one snippet that names it, then the box lists it, links its title, and shows the button; pressing the button shows the editor with "Only these posts or pages" and that page's ID, and nothing is stored until Save.
+- [ ] Given a page that no snippet names, then the box says "No snippet is set for this page only."
+- [ ] Given a new post (auto-draft), then the box says "Save this page first, then add a snippet for it." and shows no button.
+- [ ] Given a multisite site administrator who is not a super admin, then the box lists the snippets without links and without the button, and `perfhfc_new` answers 403.
+- [ ] Given a subscriber and an editor with no `manage_options`, then the edit screen has no such box.
+- [ ] Given the edit screen of a post and of a screen that is not an edit screen (the Posts list, the dashboard), then the second has no query or asset of ours.
+- [ ] Given the cap reached, then the box shows the cap message and no button.
+
+**F11 Export and import (v0.2).** Code: `Transfer` (builds and checks the file), `Admin\TransferActions` (the form handlers, a part of `Admin\Actions`), `Admin\TransferView` (the section, a part of `Admin\Screen`), `ChangeService`, `CodeCheck`. A section "Export and import" at the foot of the Snippets tab, after Alerts (F6).
+
+*Export* (`perfhfc_export`, can view, a form that posts and receives a download; it writes no file anywhere). The response is JSON, `Content-Disposition: attachment; filename="performant-hfc-snippets-<date>.json"`:
+
+`{ "plugin": "performant-header-footer-code", "format": 1, "snippets": [ { "title", "code", "spot", "rule", "rule_values", "audience", "priority" } ] }`
+
+It holds every snippet, in the list's order, with those seven values only: no id, status, revision, history, user, setting or address. A snippet whose code is over 32 KB is left out, and the page says "<n> snippets over 32 KB were not exported." Export is not a change: it writes no history entry and sends no alert. *Empty state:* with no snippets the section says "No snippets to export." and shows no export button.
+
+*Import* (`perfhfc_import`, can edit). A text area "Paste an export here" and "Check and import". Nothing is uploaded: the plugin reads no uploaded file. The checks run in order, stopping at the first failure, and nothing is stored unless all pass:
+
+| Check | Message |
+| --- | --- |
+| The nonce; can edit | WordPress's "The link you followed has expired." page; 403 |
+| Text empty | "Paste the exported text first." |
+| Text over 1,000,000 bytes | "This text is over 1 MB. An export of 20 snippets is smaller." |
+| Not valid JSON, not an object, `plugin` is not `performant-header-footer-code`, or `format` is not 1 | "This isn't an export from this plugin." |
+| `snippets` is not a list of 1 to 20 objects | "An import takes 1 to 20 snippets." |
+| The snippets in the site and the import together are over the cap | "<cap> snippets is the limit." with the fix (F1) |
+| Any snippet fails `CodeCheck`, exactly as in F1 (PHP, size, UTF-8, rules, IDs, terms, addresses) | "Snippet <n>: <F1's message>" for the first failure |
+
+When all pass, each snippet is added through `ChangeService::commit()` as an `added` change, with status `off`, source `import` (the history's `source` accepts `screen`, `cli` and `import`; its column already holds six characters), each in its own transaction, in the file's order, with its own history entry and, when alerts are on, its own email (F5; at most 20). A failed commit stops the import: those already added stay, and the page says "Imported <k> of <n> snippets, then: <database error>". On success the page says "Imported <n> snippets. They are all off: check each one, then turn it on." and shows the list with each snippet's warnings and hosts (F1). IDs or terms that do not exist on this site are the failure above, so a snippet is never imported with a different meaning from the one exported; the owner edits the text and tries again.
+
+*Permission states:* a user who can view sees "Export" only; a user who cannot edit gets 403 on `perfhfc_import`; with `DISALLOW_UNFILTERED_HTML` true nobody can import (F4). The trust line (F1) is shown above the import text area, since imported text is code.
+
+- [ ] Given the fixture's seven snippets, when an administrator exports, then the file is JSON with 7 snippets, each with the seven values and nothing else, and no history entry is written.
+- [ ] Given that export pasted into a site with no snippets, then 7 snippets exist, all `off`, 7 history entries `added` with source `import`, `perfhfc_front['on']` is 0, and the page says "Imported 7 snippets. They are all off: check each one, then turn it on."
+- [ ] Given an export whose second snippet holds `<?php`, then nothing is stored and the message is "Snippet 2: This code contains PHP (`<?php`). …".
+- [ ] Given an export with a `only_ids` snippet whose ID does not exist on the site, then nothing is stored and the message names that snippet and "Enter at least one ID of an existing post or page."
+- [ ] Given 21 snippets, or `[]`, or `{"plugin":"x"}`, or text that is not JSON, then each is refused with its message and nothing is stored.
+- [ ] Given 95 snippets already and an export of 6, then it is refused with the cap message and nothing is stored.
+- [ ] Given the history insert failing on the third of five snippets, then two snippets are stored with their entries and the page says "Imported 2 of 5 snippets, then: <database error>".
+- [ ] Given alerts on and an import of 3, then 3 emails are captured, none with the code.
+- [ ] Given a user who can view but not edit, then the section shows Export only, and a posted import answers 403 and stores nothing.
+- [ ] Given no snippets, then the section says "No snippets to export." and shows no export button.
+- [ ] Given a snippet over 32 KB written by the lab, then it is not exported and the page says "1 snippets over 32 KB were not exported."
+
 ## 9. Design
 
 - **Components** (17, one job each; CORE excluded): `Lifecycle` (activation, the tables, migrations, deactivation, uninstall), `Snippets` (read and write the snippets table; the cap), `CodeCheck` (save rules, warnings, hosts), `Permissions` (F4's tests), `ChangeService` (the one path for every change: permission, transaction, the locked-row revision test, history, alert), `History` (history table reads, the "Open in the editor" values, retention), `Context` (is this a front-end page), `Rules` (page and visitor rules against the current request), `Printer` (loads and prints snippets at their spots), `ThemeSupport` (records whether the theme fires `wp_body_open`), `Alerts` (the emails), `Jobs` (CORE C5 definition of the daily `CleanupJob`), `Admin\Screen` (tabs, list, editor, history views; its views live in `Admin\ListView`, `Admin\Editor`, `Admin\HistoryView` and `Admin\SettingsView` (the alert offer and the foot sections), part of the same component, to keep files under 300 lines), `Admin\Actions` (the `admin-post.php` handlers; the alert and Keep data handlers are `Admin\SettingsActions`, part of the same component, to keep files under 300 lines), `Status` (status header, Site Health info, diagnostics content; the diagnostics lines live in `Diagnostics`, part of the same component, to keep files under 300 lines), `Cli`, `Privacy` (exporter, eraser, privacy-policy text).
+- **Components added in v0.2** (2, so 19; same rule: one job each): `Transfer` (F11: builds the export, checks and imports an export; its form handlers live in `Admin\TransferActions` and its section in `Admin\TransferView`, parts of `Admin\Actions` and `Admin\Screen`, to keep files under 300 lines) and `Admin\PostBox` (F10: the meta box in the post editor). F7 to F9 add no component: they are new rules in `Rules`, new checks in `CodeCheck` and new fields in `Admin\Editor` and `Admin\ListView`. No new CORE component and no third-party code.
 - **CORE:** C1, C2 (with REST exposure off: `perfhfc_settings` is written only by `ChangeService`, never through `/wp/v2/settings`), C3, C5, C6, C8, C12, C13. Not C4 (no REST routes) and not C7 (no outside calls). How CORE reaches this repo is settled when the repo is created. The only third-party code used is WordPress's own (its code editor and `wp_text_diff()`).
 - **Data.**
 
@@ -323,6 +457,8 @@ Every amber and red line has a "Learn more" link to the matching guide on perfor
 | Job runner state (CORE C5): `perfhfc_jobs`, `perfhfc_joblock_<job>` | options, autoload off | — | yes, always |
 | Event log (clean-up summaries, alert sends and failures) | CORE C6, 30 days, cap 1,000 | empty | yes, always |
 | Printed snippets cache | object cache group `perfhfc`, key `on`, deleted by every change | — | flushed |
+
+**Data in v0.2: nothing new.** No table, column, option, cron event or stored file is added. The new rules are values of `rule` (`terms`, `archives`, `latest`, `urls`; all fit `VARCHAR(12)`) and `rule_values` (`TEXT`); the history's `source` gains the value `import` (it fits `VARCHAR(6)`). An export is generated when asked for and not kept. Uninstall (§14) needs no change.
 
 Table `{prefix}perfhfc_snippets` (`ENGINE=InnoDB`): `id` BIGINT UNSIGNED primary key auto-increment; `title` VARCHAR(100); `code` MEDIUMTEXT; `spot` VARCHAR(10) (`head`, `body_open`, `footer`); `rule` VARCHAR(12) (`everywhere`, `front_page`, `only_ids`, `except_ids`, `post_types`); `rule_values` TEXT (comma-separated IDs or post type names; empty for the first two rules); `audience` VARCHAR(10) (`everyone`, `logged_out`); `priority` SMALLINT UNSIGNED; `status` VARCHAR(3) (`on`, `off`); `revision` INT UNSIGNED. Who changed a snippet and when are read from its history, not kept on the row. Index `status_spot (status, spot, priority, id)` for the printer and the list filters.
 
@@ -340,6 +476,11 @@ Table `{prefix}perfhfc_history` (`ENGINE=InnoDB`): `id` BIGINT UNSIGNED primary 
 | `perfhfc_alerts` (on, address) | can edit | F5 | 403; "Enter a valid email address." |
 | `perfhfc_alerts` with `dismiss` | can edit | "No thanks": sets `offer_dismissed`, no entry | 403 |
 | `perfhfc_keep_data` | can edit | the uninstall setting | 403 |
+| `perfhfc_new` (post ID; a GET) | can edit | F10: shows the editor filled for that post, stores nothing | 403; "This post no longer exists."; "This post type isn't shown on the site, so snippets can't be added for it." |
+| `perfhfc_export` | can view | F11: sends the export as a download, writes nothing | 403 |
+| `perfhfc_import` (the pasted text) | can edit | F11: checks, then adds each snippet, off | 403; F11's messages |
+
+*(The last three rows are v0.2.)*
 
 - **Hooks for developers** (public API, STANDARDS N7). Filters: `perfhfc_capability` (the *can view* capability only, F4); `perfhfc_max_snippets` (clamped 1–500); `perfhfc_history_days` (30–3,650); `perfhfc_history_max_rows` (100–10,000); `perfhfc_hook_priority( int $priority, string $spot )`; `perfhfc_print( bool $print, array $snippet )` (may only stop a snippet from printing: a `true` for a snippet that does not apply is ignored). Action: `perfhfc_changed( string $action, int $snippet_id, int $history_id )`, fired after the commit. No filter can change a snippet's code at print time.
 - **Admin UI.** One submenu, Settings → Header & Footer Code (STANDARDS N2). No dashboard widget, no admin-bar item, no notice outside our screen. The code editor's assets load only on our screen.
@@ -359,6 +500,9 @@ Table `{prefix}perfhfc_history` (`ENGINE=InnoDB`): `id` BIGINT UNSIGNED primary 
 | `src/Admin/SettingsActions.php` | F5, F6 (the alert offer, Alerts, Keep data) | administrator, multisite site administrator (refused for the offer and Keep data, as F4), subscriber (refused) |
 | `src/Cli.php` | F6 | shell user |
 | `src/Privacy.php` | §13 | administrator |
+| `src/Transfer.php`, `src/Admin/TransferActions.php`, `src/Admin/TransferView.php` (v0.2) | F11 | administrator (import), multisite site administrator (export only), subscriber (refused) |
+| `src/Admin/PostBox.php` (v0.2) | F10 | administrator, multisite site administrator (list only), editor and subscriber (no box) |
+| `src/Rules.php`, `src/CodeCheck.php`, `src/Admin/Editor.php` (v0.2 additions) | F7, F8, F9 | administrator |
 
 ## 10. Performance budget
 
@@ -371,6 +515,12 @@ Table `{prefix}perfhfc_history` (`ENGINE=InnoDB`): `id` BIGINT UNSIGNED primary 
 | Saving a snippet | 15 queries of ours or fewer, transaction statements included (for a new snippet about 9: the cap count, the ID check, the settings read, `START`, the snippet `INSERT`, the history `INSERT`, `COMMIT`, the `on` recount, the `perfhfc_front` update; an edit adds the `SELECT … FOR UPDATE`); no HTTP request; one `wp_mail()` call when alerts are on | a test on the save request |
 | The daily clean-up | 2 `DELETE` queries of ours, each `LIMIT 5000` | job runner test |
 | Autoloaded options | `perfhfc_front` and `perfhfc_db_version` together under 300 bytes | autoload test (STANDARDS §4.3) |
+| **v0.2:** front-end page with a `terms` snippet that otherwise applies | +0 queries when the post's terms are in core's term cache (the usual case), at most +1 per taxonomy named; no write | per-caller query count on the fixture |
+| **v0.2:** front-end page with a `latest` snippet, on a single post | +1 query (0 with a persistent object cache); none on any other page | per-caller query count |
+| **v0.2:** front-end page with `urls` or `archives` snippets | +0 queries beyond v0.1's one; the work is string and conditional-tag tests on at most 100 snippets and 20 addresses each | per-caller query count; a unit timing of `Rules` on the large fixture |
+| **v0.2:** the post edit screen of a viewable type (the one exception to "Admin screens other than ours") | +1 query of ours, no asset, no write; every other admin screen +0 | org pain suite plus `postbox.spec` |
+| **v0.2:** export | 2 queries of ours or fewer, no write, no history entry, no HTTP request | a test on the export request |
+| **v0.2:** import of 20 snippets | each snippet costs what a new-snippet save does (15 queries or fewer); the checks before them add at most 3; no HTTP request; one `wp_mail()` call per snippet when alerts are on | a test on the import request |
 
 ## 11. Compatibility
 
@@ -381,6 +531,7 @@ Table `{prefix}perfhfc_history` (`ENGINE=InnoDB`): `id` BIGINT UNSIGNED primary 
 - Database: the two tables need InnoDB for the transaction (F1, *Commit*); when the database cannot create them as InnoDB, the table line of the status header shows the error and nothing is saved.
 - Editors: not applicable; snippets are not placed in content.
 - WooCommerce: nothing specific; shop, product, cart and checkout pages are front-end pages, and products are a viewable post type for the `post_types` rule.
+- **v0.2:** `terms` and `archives` read WordPress's conditional tags and term cache, so WooCommerce's product categories and tags (viewable taxonomies) appear in the term checklist with no code of ours for them. `urls` reads the request path, so a site in a subfolder and a multisite sub-directory site are compared from their own root. The post-editor box (F10) is a meta box, so it appears in the block editor (in its meta-box area) and in the classic editor alike; when a user hides it in Screen options, nothing else changes. Export and import need nothing of the host: no upload, no file, no outside call.
 
 ## 12. Tests that prove it
 
@@ -403,8 +554,14 @@ Table `{prefix}perfhfc_history` (`ENGINE=InnoDB`): `id` BIGINT UNSIGNED primary 
 | F6 | Playwright `screen.spec`, `a11y.spec`; PHPUnit `StatusTest`, `CliTest` | the status-header table; the CLI's output and exit codes; diagnostics contain no code, titles, logins or email addresses |
 | §13 | PHPUnit `PrivacyTest` | the exporter returns a user's entries and matching addresses; the eraser blanks them and no snippet changes |
 | §14 | upgrade and uninstall suites (CORE C12, C14) | the leftover scan is empty after uninstall; with "Keep data", both tables, `perfhfc_settings` and `perfhfc_state` remain, and after reinstalling, the kept `on` snippets print again |
+| **v0.2:** F7, F8, F9 | PHPUnit `RulesTest`, `CodeCheckTest`; Playwright `rules.spec` | every F7, F8 and F9 criterion, on the v0.2 fixture below, single site and multisite; the front-end query counts of §10 |
+| **v0.2:** F10 | PHPUnit `PostBoxTest`; Playwright `postbox.spec`, `permissions.spec` | every F10 criterion; the box is absent from other screens; `perfhfc_new` stores nothing |
+| **v0.2:** F11, Must never 1, 5, 7 | PHPUnit `TransferTest`; Playwright `transfer.spec`; the build scan `no-exec` unchanged | every F11 criterion; every imported snippet has its own entry, in its own transaction, and its own email when alerts are on; an import writes no file (the file-list snapshot of P3) |
+| **v0.2:** security of our screens | Playwright `stored-code.spec`, extended | the new inputs the screens read (`rule_values` with `terms`, `archives`, `latest` and `urls` values, a term name, a taxonomy label, a post title in the box, the pasted import text echoed back after a refusal) get the same injected strings and run no script |
 
 Edge cases to test, each with its expected result: code with multibyte characters and an emoji (stored and printed byte for byte); code of exactly 32,768 bytes (saved); code that is only a `<!-- comment -->` (saved and printed); `</head>` inside a head snippet (printed as typed: the owner's code is not parsed); a title of 100 multibyte characters (saved whole); code with invalid UTF-8 posted to Save (refused with the "doesn't accept" message); `only_ids` pointing at a post later trashed (the snippet stays, prints nowhere for that ID; the list says "Only 0 pages"); a post type later unregistered (ignored at print time); the home page set to "latest posts" with a `front_page` snippet (printed on the home page); a static posts page in `only_ids` (printed on the posts page); a theme switch from one without `wp_body_open` to one with it (the header line clears after one page view); a user deleted after making changes (their entries keep the login recorded at the time); a snippet's code changed directly in the database (printed as changed after the next change clears the cache, with no history entry: the known limit in §13); the clean-up on Action Scheduler and on plain WP-Cron.
+
+**v0.2 fixture and edge cases.** The product fixture gains, through `ChangeService`, one snippet per new rule: `terms` = the category "News" and the tag "Sale"; `archives` = `author`, `date`; `latest` = 2; `urls` = `/shop/*` and `/pricing`; and `only_ids` = the "About" page (for the box). The site fixture gains a "News" category with a child "Local" and a "World"/"Europe" pair, a tag "Sale", a second author, six dated posts, and a `/shop/` page with a child. Edge cases, each with its expected result: a term whose name holds `</script>` (shown escaped in the checklist and the list); a category and its child (the parent's snippet does not print on a post only in the child); a post in two listed terms (printed once); a term deleted after the snippet was saved (ignored; the list says "…of 0 terms"); a taxonomy unregistered (ignored); `latest` with two posts of the same date (the higher ID first); a post moved to draft (it leaves the N and the next-newest enters); `urls` with an address of 200 characters (accepted) and 201 (refused); `urls` with `%20` in the request (decoded before the comparison); `urls` on `/?p=12` (the path is `/`, so a `/` address matches the root only); a trailing `*` after a slash (`/a/*`); an export with multibyte code and an emoji (round-trips byte for byte); an export pasted twice (14 snippets, the second batch refused if it passes the cap); an import with extra unknown keys (ignored) and with a missing `priority` (the default 10); an import text with a UTF-8 byte-order mark (refused as not an export); the box on a post in the trash (no box); the box on a post type that is later unregistered (no box).
 
 ## 13. Privacy, security and outside connections
 
@@ -422,11 +579,13 @@ Edge cases to test, each with its expected result: code with multibyte character
   - A page cache keeps serving a deleted or turned-off snippet until the cache is purged.
   - A person with an account that can edit can change snippets like the owner; the history and the alert make it visible, not impossible.
   - The hosts list may be incomplete: code can build an address while it runs.
+- **v0.2.** Export and import send nothing off the site and read no file: the export is a download the owner chooses to make, and the import is text the owner pastes. The export holds the seven snippet values only, no user, address, setting or history, so it holds no personal data of ours; the owner decides where it is kept, and it contains their code, which is visible on every page it prints on. Import is a second way in for code, so it has the same gate as every other (can edit, F4), the same checks (`CodeCheck`), the trust line above the box, one history entry and one alert per snippet, and every imported snippet arrives off. The readme adds three lines to its known limits: a page cache keeps serving a "newest posts" snippet on a post that has left the list until the cache is purged; the hosts line applies to imported code as to typed code; the plugin cannot tell whether pasted text was altered after it was exported. No new personal data is stored, and `Privacy` (exporter, eraser) needs no change; the `source` value `import` is not personal data.
 
 ## 14. Install, upgrade, deactivate, uninstall
 
 - **Activate:** creates and verifies the two tables (InnoDB), sets `perfhfc_db_version`, adds `perfhfc_settings` with the defaults when it is absent, recounts `perfhfc_front['on']` from the snippets table (0 on a new install), schedules `perfhfc_cleanup`. Makes no request, shows no notice, adds no snippet. On a reinstall after "Keep data", the kept snippets keep their status, and the recount makes the `on` ones print again.
 - **Upgrade:** versioned, idempotent migrations keyed on `perfhfc_db_version` (CORE C12); v0.1 is the first version.
+- **Upgrade to v0.2:** no migration and no change to `perfhfc_db_version`: v0.2 adds no stored structure (§9), and v0.1 snippets are valid in v0.2 unchanged. What v0.1's `Rules` does with a `rule` value it does not know after a downgrade is not specified in F2 (open question 5). The readme says: "Before going back to an older version, export your snippets."
 - **Deactivate:** removes the cron event (on a network deactivation, on every site, 100 sites at a time) and changes nothing else. Snippets stop printing at once, because the plugin's code no longer runs; the readme says so ("Deactivating removes your tags from every page until you activate it again").
 - **Uninstall:** deletes both tables, every option, the cron event and the event log. With "Keep data" ticked, both tables, `perfhfc_settings` and `perfhfc_state` stay; `perfhfc_front`, `perfhfc_db_version`, the cron event and the event log are deleted. The screen's "Keep data" line says what is deleted.
 - **Multisite:** as §11; uninstall walks the sites 100 at a time.
@@ -436,6 +595,11 @@ Edge cases to test, each with its expected result: code with multibyte character
 1. **Which core entry points fire `wp_head` outside the template loader?** Must never 3 names `wp-signup.php` and `wp-activate.php`; the customizer preview prints (it shows the front end). *The developer checks core's files on the 6.8 floor and the newest release for other callers of `wp_head()`, `wp_body_open()` and `wp_footer()`, adds each to `Context` and to `ContextTest`; milestone 1.*
 
    *Answer (core 6.8.3, the floor, and 7.2, `wp-includes`, `wp-admin` and the root files; the two lists are identical, so `Context` needed nothing new for the floor): besides `template-loader.php`, `wp-signup.php` and `wp-activate.php` (`get_header()`/`get_footer()`), `wp-includes/theme-compat/{header,footer}.php` and `template-canvas.php` (the normal theme paths), `theme-compat/embed.php` (embeds), `rest-api/endpoints/class-wp-rest-widget-types-controller.php` (REST), and `blocks/legacy-widget.php`, which prints `wp_head()` and `wp_footer()` on `init` for `/?legacy-widget-preview=…` (the widgets editor). `Context` refuses the last one too.*
+
+2. **(v0.2) Should `latest` cover other post types, and should `terms` include child terms?** This spec says `post` only and no children, the smallest rules that match the "latest posts with a count" and "chosen categories and tags" rows. *Decide from the first users' requests; changing either later adds a value and does not change a stored one.*
+3. **(v0.2) Term checklist limit.** F7 lists the 200 most-used terms per taxonomy; a site with more cannot pick the rest. *Decide after the first requests; the fix would be a search box, which needs a script of ours on our screen only.*
+4. **(v0.2) Import with IDs or terms that do not exist on the site.** This spec refuses the whole import and names the snippet. *Revisit if owners moving snippets between sites find it too strict; the alternative (drop the unknown IDs and say so, as F1's save does) could change a snippet's meaning, which is why it is not chosen.*
+5. **(v0.2) A downgrade with v0.2 rules in the table.** F2 does not say what `Rules` does with an unknown `rule` value. *The developer makes v0.2's `Rules` the first to say so (an unknown rule applies nowhere) and adds the test; whether to release that to v0.1 is Mike's call if v0.1 has shipped.*
 
 ## 16. Sources
 
