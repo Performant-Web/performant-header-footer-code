@@ -18,7 +18,9 @@ Use it to add code to head or footer for Google Analytics, Google Tag Manager, a
 **What you can do**
 
 * Add up to 100 snippets, each with a title, its code, a spot (in `<head>`, right after `<body>` opens, or before `</body>`), the pages it is for and an order.
-* Choose the pages: everywhere, the home page only, only chosen posts or pages, everything except chosen posts or pages, or posts of chosen post types. Choose the visitors: everyone, or logged-out visitors only (handy for keeping your own visits out of analytics).
+* Choose the pages: everywhere, the home page only, only chosen posts or pages, everything except chosen posts or pages, posts of chosen post types, posts and archives of chosen categories, tags or other terms, archive pages by kind (term, author, date, post type), only the newest 1 to 20 posts, or only these addresses, each exact or ending in `*`. Choose the visitors: everyone, or logged-out visitors only (handy for keeping your own visits out of analytics).
+* A "Header and footer code" box in the post editor lists the snippets set for that page and starts a new one for it.
+* Export every snippet as a file, and import one by pasting it. Imported snippets arrive off, each with its own history entry.
 * See every change in the History tab: who, when, what changed, and the code before and after. "Open in the editor" puts any earlier version back in the editor, which is how you undo a change, and it answers "who changed my header code?"
 * Get an email on every change. Change alerts are off until you switch them on.
 * Read from the command line with WP-CLI: list snippets, show one, see the history, and turn snippets off.
@@ -74,8 +76,10 @@ The plugin asks for that above every code box, names the hosts each snippet load
 * A person with database access can make themselves an administrator and then change snippets through the screen; the history and the alert show that only while they are left in place.
 * A script injected into any admin screen, ours or another plugin's, can save code as the administrator viewing it.
 * A page cache keeps serving a deleted or turned-off snippet until the cache is purged.
+* A page cache keeps serving a "newest posts" snippet on a post that has left the list until the cache is purged.
 * A person with an account that can edit can change snippets like the owner; the history and the alert make it visible, not impossible.
-* The hosts list may be incomplete: code can build an address while it runs.
+* The hosts list may be incomplete: code can build an address while it runs. It applies to imported code as to typed code.
+* The plugin cannot tell whether pasted text was altered after it was exported.
 
 = Who can add or change code? =
 
@@ -129,6 +133,12 @@ Deactivating removes your tags from every page until you activate it again. Your
 
 Deleting the plugin deletes every snippet and the history, unless "Keep snippets and history when the plugin is deleted" is ticked on the Snippets tab.
 
+Before going back to an older version, export your snippets.
+
+= How do I move snippets to another site? =
+
+On the old site, open Settings → Header & Footer Code, go to the Snippets tab and use "Export and import" at its foot to export every snippet as a file. On the new site, open the same section, paste the file's text into "Paste an export here" and choose "Check and import". Every imported snippet is off until you turn it on. An import of posts, pages or terms that don't exist on the new site is refused and names the snippet; edit its text and try again. "This isn't an export from this plugin." means the text is not an export. "An import takes 1 to 20 snippets." No file is uploaded: the text you paste is read by the plugin on your own site.
+
 = Is there a WP-CLI command? =
 
 Yes, `wp performant-hfc` has four: `list` (snippets, with `--status` and `--format`), `show <id>` (a snippet's code exactly as stored), `off <id>...` (turns snippets off; needs `--user` naming someone who can manage snippets) and `history` (`--snippet`, `--limit`, `--format`). No command adds, edits or turns on code. Exit codes: 0 done, 1 an error or no usable `--user`, 2 a value we refuse (such as a snippet that doesn't exist).
@@ -144,6 +154,13 @@ Change alerts are sent only when you switch them on, through your site's own ema
 The history keeps the user ID and login of whoever made each change, and the change-alert addresses, for 365 days at most. No visitor data is stored. WordPress's Export Personal Data and Erase Personal Data tools cover it, and the plugin suggests text for your privacy policy. The tags you add may set cookies and send visitor data to the companies that made them; list those in your privacy policy.
 
 == Changelog ==
+
+= 0.2.0 =
+* Page rules: posts and archives of chosen categories, tags or other terms, and archive pages by kind (term, author, date, post type).
+* Page rule: only the newest 1 to 20 posts.
+* Page rule: only these addresses, each exact or ending in `*`.
+* A "Header and footer code" box in the post editor lists and adds the snippets for that page.
+* Export every snippet as a file; import one by pasting it, every imported snippet off until you turn it on.
 
 = 0.1.0 =
 * Readme: what the plugin does, the FAQ, and what it does not catch.
