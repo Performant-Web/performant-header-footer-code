@@ -7,6 +7,7 @@
 
 namespace Performant\HeaderFooterCode\Tests;
 
+use Performant\HeaderFooterCode\Admin\Actions;
 use Performant\HeaderFooterCode\Admin\Screen;
 use Performant\HeaderFooterCode\History;
 use Performant\HeaderFooterCode\Lifecycle;
@@ -289,7 +290,6 @@ class ScreenTest extends WP_UnitTestCase {
 	}
 
 	public function test_list_words_for_terms_and_archives() {
-		global $wpdb;
 		$this->as_admin();
 		$a = self::factory()->category->create();
 		$b = self::factory()->category->create();
@@ -297,18 +297,103 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->row( array( 'rule' => 'terms', 'rule_values' => "category:$a,category:$b,post_tag:$c" ) );
 		$this->row( array( 'rule' => 'terms', 'rule_values' => "category:$a" ) );
 		$this->row( array( 'rule' => 'archives', 'rule_values' => 'date' ) );
-		$before = $wpdb->num_queries;
-		$html   = $this->render();
+		$html = $this->render();
 		$this->assertStringContainsString( 'Posts and archives of 3 terms', $html );
 		$this->assertStringContainsString( 'Posts and archives of 1 term<', $html );
 		$this->assertStringContainsString( 'Archive pages', $html );
-		$one = $wpdb->num_queries - $before;
 		wp_delete_term( $c, 'post_tag' );
 		$this->assertStringContainsString( 'of 2 terms', $this->render() );
 		wp_delete_term( $a, 'category' );
 		wp_delete_term( $b, 'category' );
 		$this->assertStringContainsString( 'of 0 terms', $this->render() );
+	}
+
+	/**
+	 * Counts the queries that read the term tables while $run executes.
+	 * The object cache is flushed first, so a term fetched by an earlier render cannot change the count.
+	 *
+	 * @param callable $run The render to measure.
+	 */
+	private function term_queries_during( callable $run ): int {
+		wp_cache_flush();
+		$count   = 0;
+		$counter = static function ( $query ) use ( &$count ) {
+			if ( false !== stripos( (string) $query, 'term_taxonomy' ) ) {
+				++$count;
+			}
+			return $query;
+		};
+		add_filter( 'query', $counter );
+		try {
+			$run();
+		} finally {
+			remove_filter( 'query', $counter );
+		}
+		return $count;
+	}
+
+	public function test_list_reads_terms_in_one_batch_not_once_per_row() {
+		$this->as_admin();
+		$a = self::factory()->category->create();
+		$b = self::factory()->category->create();
+		$c = self::factory()->tag->create();
+		$this->row( array( 'rule' => 'terms', 'rule_values' => "category:$a" ) );
+		$one = $this->term_queries_during( fn() => $this->render() );
+		$this->row( array( 'rule' => 'terms', 'rule_values' => "category:$b,post_tag:$c" ) );
+		$two = $this->term_queries_during( fn() => $this->render() );
 		$this->assertGreaterThan( 0, $one );
+		$this->assertSame( $one, $two, 'A second terms row must not add term queries: one batch for all rows.' );
+	}
+
+	/**
+	 * Posts the editor's form to the save handler, as the browser would. Returns once the redirect happens.
+	 *
+	 * @param array<string,mixed> $fields Form fields.
+	 */
+	private function post_save( array $fields ): void {
+		$_POST    = wp_slash(
+			array_merge(
+				array(
+					'action'   => 'perfhfc_save',
+					'id'       => 0,
+					'_wpnonce' => wp_create_nonce( 'perfhfc_save_0' ),
+				),
+				$fields
+			)
+		);
+		$_REQUEST = $_POST;
+
+		$stop = static function () {
+			throw new \RuntimeException( 'redirected' );
+		};
+		add_filter( 'wp_redirect', $stop );
+		try {
+			Actions::save();
+		} catch ( \RuntimeException $e ) {
+			unset( $e );
+		} finally {
+			remove_filter( 'wp_redirect', $stop );
+			$_POST = array();
+		}
+	}
+
+	public function test_refused_terms_save_with_no_terms_says_so_and_keeps_the_code() {
+		$this->as_admin();
+		add_filter( 'get_terms', '__return_empty_array' );
+		$this->post_save(
+			array(
+				'title'    => 'Ticks',
+				'code'     => '<!-- keep me -->',
+				'spot'     => 'head',
+				'rule'     => 'terms',
+				'audience' => 'everyone',
+			)
+		);
+		$html = $this->render( array( 'view' => 'add' ) );
+		remove_filter( 'get_terms', '__return_empty_array' );
+		$this->assertStringContainsString( 'Tick at least one term.', $html );
+		$this->assertMatchesRegularExpression( '#<textarea[^>]*\bid="perfhfc-code"[^>]*>\s*&lt;!-- keep me --&gt;#', $html );
+		$this->assertSame( 0, Snippets::count() );
 	}
 
 	public function test_term_checklist_is_capped_at_200_most_used_first() {
