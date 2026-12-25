@@ -34,6 +34,7 @@ final class Actions {
 		add_action( 'admin_post_perfhfc_new', array( self::class, 'new_for_post' ) );
 		add_action( 'admin_post_perfhfc_alerts', array( SettingsActions::class, 'alerts' ) );
 		add_action( 'admin_post_perfhfc_keep_data', array( SettingsActions::class, 'keep_data' ) );
+		add_action( 'admin_post_perfhfc_export', array( TransferActions::class, 'export' ) );
 	}
 
 	/**
