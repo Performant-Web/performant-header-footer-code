@@ -59,3 +59,10 @@ export async function blockOutsideHosts( page: Page ): Promise< void > {
 		new URL( route.request().url() ).host === own ? route.continue() : route.abort()
 	);
 }
+
+/** Add one `only_ids` snippet naming a post, through ChangeService (SPEC §12: the About page, for the box). */
+export function addOnlyIdsSnippet( postId: number, title: string ): void {
+	testsCli(
+		`wp eval 'Performant\\HeaderFooterCode\\ChangeService::commit( "added", 0, array( "title" => "${ title }", "code" => "<!-- box -->", "spot" => "footer", "rule" => "only_ids", "rule_values" => "${ postId }", "audience" => "everyone", "priority" => 10, "status" => "on" ) );' --user=admin`
+	);
+}

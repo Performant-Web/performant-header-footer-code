@@ -37,6 +37,7 @@ final class Plugin {
 		if ( is_admin() ) {
 			Admin\Screen::register();
 			Admin\Actions::register();
+			Admin\PostBox::register();
 			add_filter( 'debug_information', array( Status::class, 'site_health_info' ) );
 		}
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
