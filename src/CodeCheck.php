@@ -22,7 +22,8 @@ final class CodeCheck {
 	private const HOST_PATTERN   = '~(?:https?:)?//([a-z0-9.-]+\.[a-z]{2,}|\d{1,3}(?:\.\d{1,3}){3})~i';
 	private const DYNAMIC_TOKENS = array( 'import(', 'fetch(', 'atob(', 'eval(', 'new Function', 'document.write', 'createElement(', 'data:' );
 	private const SPOTS          = array( 'head', 'body_open', 'footer' );
-	private const RULES          = array( 'everywhere', 'front_page', 'only_ids', 'except_ids', 'post_types' );
+	private const RULES          = array( 'everywhere', 'front_page', 'only_ids', 'except_ids', 'post_types', 'terms', 'archives' );
+	private const KINDS          = array( 'taxonomy', 'author', 'date', 'post_type' );
 	private const AUDIENCES      = array( 'everyone', 'logged_out' );
 	private const LABELS         = array(
 		'title'      => 'Title',
@@ -31,6 +32,8 @@ final class CodeCheck {
 		'rule'       => 'Pages',
 		'ids'        => 'Pages',
 		'post_types' => 'Pages',
+		'terms'      => 'Pages',
+		'archives'   => 'Pages',
 		'audience'   => 'Visitors',
 		'priority'   => 'Order',
 		'status'     => 'On',
@@ -141,17 +144,22 @@ final class CodeCheck {
 	 * @return array<string,mixed>
 	 */
 	private static function read( array $input ): array {
-		$str   = static function ( string $key, string $fallback = '' ) use ( $input ): string {
+		$str  = static function ( string $key, string $fallback = '' ) use ( $input ): string {
 			return isset( $input[ $key ] ) && is_scalar( $input[ $key ] ) ? (string) $input[ $key ] : $fallback;
 		};
-		$types = isset( $input['post_types'] ) && is_array( $input['post_types'] ) ? $input['post_types'] : array();
+		$list = static function ( string $key ) use ( $input ): array {
+			$raw = isset( $input[ $key ] ) && is_array( $input[ $key ] ) ? $input[ $key ] : array();
+			return array_values( array_map( static fn( $t ): string => is_scalar( $t ) ? (string) $t : "\xff", $raw ) );
+		};
 		return array(
 			'title'      => $str( 'title' ),
 			'code'       => $str( 'code' ),
 			'spot'       => $str( 'spot', 'head' ),
 			'rule'       => $str( 'rule', 'everywhere' ),
 			'ids'        => $str( 'ids' ),
-			'post_types' => array_values( array_map( static fn( $t ): string => is_scalar( $t ) ? (string) $t : "\xff", $types ) ),
+			'post_types' => $list( 'post_types' ),
+			'terms'      => $list( 'terms' ),
+			'archives'   => $list( 'archives' ),
 			'audience'   => $str( 'audience', 'everyone' ),
 			'priority'   => $str( 'priority', '10' ),
 			'status'     => $str( 'status' ),
@@ -211,6 +219,12 @@ final class CodeCheck {
 		if ( count( $in['post_types'] ) > self::MAX_TYPES ) {
 			return self::invalid( 'post_types' );
 		}
+		if ( count( $in['terms'] ) > self::MAX_IDS || array_filter( $in['terms'], static fn( $t ) => ! preg_match( '/^[a-z0-9_-]+:\d+$/', $t ) ) ) {
+			return self::invalid( 'terms' );
+		}
+		if ( array_diff( $in['archives'], self::KINDS ) ) {
+			return self::invalid( 'archives' );
+		}
 		$viewable = self::viewable_types();
 		foreach ( $in['post_types'] as $type ) {
 			if ( ! in_array( $type, $viewable, true ) ) {
@@ -233,6 +247,12 @@ final class CodeCheck {
 		if ( 'post_types' === $in['rule'] && ! $in['post_types'] ) {
 			return 'Tick at least one post type.';
 		}
+		if ( 'archives' === $in['rule'] && ! $in['archives'] ) {
+			return 'Tick at least one kind of archive.';
+		}
+		if ( 'terms' === $in['rule'] && ! $kept ) {
+			return 'Tick at least one term.';
+		}
 		return '';
 	}
 
@@ -247,6 +267,9 @@ final class CodeCheck {
 			'kept'    => array(),
 			'ignored' => array(),
 		);
+		if ( 'terms' === $in['rule'] ) {
+			return self::resolve_terms( $in['terms'] );
+		}
 		if ( ! in_array( $in['rule'], array( 'only_ids', 'except_ids' ), true ) ) {
 			return $empty;
 		}
@@ -289,6 +312,30 @@ final class CodeCheck {
 	}
 
 	/**
+	 * Keep the taxonomy:id pairs that name an existing term of a viewable taxonomy.
+	 *
+	 * @param string[] $pairs Submitted pairs.
+	 * @return array{kept:string[],ignored:string[]}
+	 */
+	private static function resolve_terms( array $pairs ): array {
+		$kept    = array();
+		$ignored = array();
+		foreach ( array_unique( $pairs ) as $pair ) {
+			list( $taxonomy, $id ) = explode( ':', $pair, 2 );
+			$term                  = taxonomy_exists( $taxonomy ) && is_taxonomy_viewable( $taxonomy ) ? get_term( (int) $id, $taxonomy ) : null;
+			if ( $term instanceof \WP_Term && $term->taxonomy === $taxonomy ) {
+				$kept[] = $taxonomy . ':' . (int) $id;
+			} else {
+				$ignored[] = $pair;
+			}
+		}
+		return array(
+			'kept'    => array_values( array_unique( $kept ) ),
+			'ignored' => $ignored,
+		);
+	}
+
+	/**
 	 * The stored rule values.
 	 *
 	 * @param array<string,mixed> $in   Read input.
@@ -297,6 +344,12 @@ final class CodeCheck {
 	private static function rule_values( array $in, array $kept ): string {
 		if ( in_array( $in['rule'], array( 'only_ids', 'except_ids' ), true ) ) {
 			return implode( ',', $kept );
+		}
+		if ( 'terms' === $in['rule'] ) {
+			return implode( ',', $kept );
+		}
+		if ( 'archives' === $in['rule'] ) {
+			return implode( ',', array_intersect( self::KINDS, $in['archives'] ) );
 		}
 		if ( 'post_types' === $in['rule'] ) {
 			$types = array_unique( $in['post_types'] );

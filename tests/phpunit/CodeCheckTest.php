@@ -22,6 +22,15 @@ class CodeCheckTest extends WP_UnitTestCase {
 		return CodeCheck::check( array_merge( array( 'code' => '<b>x</b>' ), $over ) );
 	}
 
+	private function rule_check( string $rule, array $values ): array {
+		return $this->run_check(
+			array(
+				'rule' => $rule,
+				$rule  => $values,
+			)
+		);
+	}
+
 	public function test_php_is_refused_in_any_case() {
 		foreach ( array( '<?PHP phpinfo(); ?>', '<?php', '<?= 1 ?>' ) as $code ) {
 			$r = $this->run_check( array( 'code' => $code ) );
@@ -143,5 +152,27 @@ class CodeCheckTest extends WP_UnitTestCase {
 			"Hosts named in the code (may be incomplete): a.example.com, $own (this site)",
 			CodeCheck::hosts_line( array( 'a.example.com', $own ) )
 		);
+	}
+
+	public function test_archives_and_terms() {
+		$this->assertSame( 'Tick at least one kind of archive.', $this->run_check( array( 'rule' => 'archives' ) )['error'] );
+		$r = $this->rule_check( 'archives', array( 'date', 'author', 'date' ) );
+		$this->assertSame( 'author,date', $r['values']['rule_values'] );
+
+		$cat = self::factory()->category->create();
+		$r   = $this->rule_check( 'terms', array( "category:$cat", 'category:99999' ) );
+		$this->assertTrue( $r['ok'] );
+		$this->assertSame( "category:$cat", $r['values']['rule_values'] );
+		$this->assertSame( array( 'category:99999' ), $r['ignored'] );
+
+		$this->assertSame( 'Tick at least one term.', $this->run_check( array( 'rule' => 'terms' ) )['error'] );
+		$this->assertSame( 'Tick at least one term.', $this->rule_check( 'terms', array( 'category:99999' ) )['error'] );
+	}
+
+	public function test_terms_and_archives_outside_their_rule() {
+		$many = array_map( static fn( $i ) => "category:$i", range( 1, 51 ) );
+		$this->assertSame( 'Pages' . self::BAD, $this->rule_check( 'terms', $many )['error'] );
+		$this->assertSame( 'Pages' . self::BAD, $this->rule_check( 'terms', array( 'category:abc' ) )['error'] );
+		$this->assertSame( 'Pages' . self::BAD, $this->rule_check( 'archives', array( 'weekly' ) )['error'] );
 	}
 }
