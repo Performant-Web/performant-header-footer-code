@@ -30,4 +30,28 @@ final class TransferActions {
 		echo $payload['json']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- a JSON download, not HTML.
 		exit;
 	}
+
+	/**
+	 * Import: check the pasted text, then add every snippet off. Nothing is stored unless every check passes.
+	 */
+	public static function import(): void {
+		check_admin_referer( 'perfhfc_import' );
+		if ( ! Permissions::can_edit() ) {
+			wp_die( esc_html( "You can't change snippets on this site." ), '', array( 'response' => 403 ) );
+		}
+		$text  = isset( $_POST['perfhfc_import'] ) && is_string( $_POST['perfhfc_import'] ) ? wp_unslash( $_POST['perfhfc_import'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- nonce checked above; the text is parsed as JSON, never printed unescaped.
+		$check = Transfer::check_import( $text );
+		if ( ! $check['ok'] ) {
+			Actions::stash( $check['error'], array( 'perfhfc_import' => $text ) );
+			Actions::redirect( array() );
+			return;
+		}
+		$result = Transfer::import( $check['snippets'] );
+		if ( ! $result['ok'] ) {
+			Actions::stash( $result['message'], array() );
+			Actions::redirect( array() );
+			return;
+		}
+		Actions::redirect( array( 'perfhfc_msg' => 'imported', 'perfhfc_n' => $result['count'] ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+	}
 }

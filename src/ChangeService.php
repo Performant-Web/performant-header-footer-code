@@ -27,7 +27,7 @@ final class ChangeService {
 	 * @param int                  $id       Snippet ID (ignored for `added`).
 	 * @param array<string, mixed> $values   CodeCheck's normalised values (added, edited).
 	 * @param int|null             $revision The form's revision for `edited`; null skips the test.
-	 * @param string               $source   screen or cli.
+	 * @param string               $source   screen, cli or import.
 	 * @return array<string, mixed> status, id, revision, history_id, error, by, at.
 	 */
 	public static function commit( string $action, int $id, array $values = array(), ?int $revision = null, string $source = 'screen' ): array {
@@ -217,7 +217,7 @@ final class ChangeService {
 			'action'     => $action,
 			'user_id'    => (int) $user->ID,
 			'user_login' => $user->ID ? $user->user_login : '',
-			'source'     => 'cli' === $source ? 'cli' : 'screen',
+			'source'     => in_array( $source, array( 'cli', 'import' ), true ) ? $source : 'screen',
 			'fields'     => substr( implode( ',', $plan['fields'] ), 0, 255 ),
 			'before'     => null === $plan['before'] ? null : wp_json_encode( $plan['before'] ),
 			'after'      => null === $plan['after'] ? null : wp_json_encode( $plan['after'] ),

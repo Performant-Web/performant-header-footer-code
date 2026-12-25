@@ -221,6 +221,9 @@ final class Screen {
 			return self::notice( 'error', '<p>' . esc_html( (string) $failed['message'] ) . '</p>' );
 		}
 		$key = isset( $_GET['perfhfc_msg'] ) ? sanitize_key( wp_unslash( $_GET['perfhfc_msg'] ) ) : '';
+		if ( 'imported' === $key && isset( $_GET['perfhfc_n'] ) ) {
+			return self::notice( 'success', '<p>' . esc_html( sprintf( 'Imported %d snippets. They are all off: check each one, then turn it on.', absint( $_GET['perfhfc_n'] ) ) ) . '</p>' );
+		}
 		if ( ! isset( self::MESSAGES[ $key ] ) ) {
 			return '';
 		}
