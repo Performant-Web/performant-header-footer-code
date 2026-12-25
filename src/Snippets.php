@@ -121,7 +121,8 @@ final class Snippets {
 				$wpdb->prepare(
 					'SELECT s.id, s.title, s.spot, s.status, c.total FROM (SELECT COUNT(*) AS total FROM ' . self::table() . ') c'
 					. ' LEFT JOIN ' . self::table() . " s ON s.rule = 'only_ids' AND FIND_IN_SET( %d, s.rule_values )"
-					. ' ORDER BY FIELD(s.spot, \'head\', \'body_open\', \'footer\'), s.priority, s.id',
+					// Same order as the list (SPOT_ORDER). The derived table has only `total`, so these names are unambiguous.
+					. ' ORDER BY ' . self::SPOT_ORDER . ', priority, id',
 					$post_id
 				),
 				ARRAY_A
