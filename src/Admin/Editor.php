@@ -20,7 +20,19 @@ final class Editor {
 		'only_ids'   => 'Only these pages (IDs)',
 		'except_ids' => 'All but these pages (IDs)',
 		'post_types' => 'These post types',
+		'terms'      => 'Posts and archives of chosen categories, tags or other terms',
+		'archives'   => 'Archive pages',
 	);
+
+	const ARCHIVE_KINDS = array(
+		'taxonomy'  => 'Category, tag and other term archives',
+		'author'    => 'Author archives',
+		'date'      => 'Date archives',
+		'post_type' => 'Post type archives',
+	);
+
+	const MAX_TAXONOMIES = 10;
+	const MAX_TERMS      = 200;
 
 	const AUDIENCES = array(
 		'everyone'   => 'Everyone',
@@ -99,6 +111,8 @@ final class Editor {
 			'rule'       => 'everywhere',
 			'ids'        => '',
 			'post_types' => array(),
+			'terms'      => array(),
+			'archives'   => array(),
 			'audience'   => 'everyone',
 			'priority'   => 10,
 			'status'     => 'on',
@@ -120,6 +134,8 @@ final class Editor {
 			'rule'       => $row['rule'],
 			'ids'        => in_array( $row['rule'], array( 'only_ids', 'except_ids' ), true ) ? $values : '',
 			'post_types' => 'post_types' === $row['rule'] && '' !== $values ? explode( ',', $values ) : array(),
+			'terms'      => 'terms' === $row['rule'] && '' !== $values ? explode( ',', $values ) : array(),
+			'archives'   => 'archives' === $row['rule'] && '' !== $values ? explode( ',', $values ) : array(),
 			'audience'   => $row['audience'],
 			'priority'   => $row['priority'],
 			'status'     => $row['status'],
@@ -154,6 +170,8 @@ final class Editor {
 			self::radios( 'rule', self::RULES, (string) $v['rule'] )
 			. '<p><label for="perfhfc-ids">Page IDs, separated by commas</label><br><input type="text" class="regular-text" id="perfhfc-ids" name="ids" value="' . esc_attr( (string) $v['ids'] ) . '"></p>'
 			. self::post_types( (array) $v['post_types'] )
+			. self::terms( (array) $v['terms'] )
+			. self::archives( (array) $v['archives'] )
 		);
 		self::field( '', 'Visitors', self::radios( 'audience', self::AUDIENCES, (string) $v['audience'] ) );
 		self::field( 'perfhfc-priority', 'Order', '<input type="number" id="perfhfc-priority" name="priority" min="1" max="999" value="' . esc_attr( (string) $v['priority'] ) . '">' );
@@ -206,6 +224,62 @@ final class Editor {
 			}
 			$on   = in_array( $type->name, array_map( 'strval', $current ), true ) ? ' checked="checked"' : '';
 			$out .= '<label><input type="checkbox" name="post_types[]" value="' . esc_attr( $type->name ) . '"' . $on . '> ' . esc_html( (string) $type->labels->name ) . '</label><br>';
+		}
+		return $out . '</fieldset>';
+	}
+
+	/**
+	 * A checklist per viewable taxonomy: its most-used terms, 10 taxonomies and 200 terms at most.
+	 *
+	 * @param array<mixed> $current Ticked "taxonomy:id" pairs.
+	 * @return string HTML.
+	 */
+	private static function terms( array $current ): string {
+		$ticked = array_map( 'strval', $current );
+		$out    = '';
+		$shown  = 0;
+		foreach ( get_taxonomies( array( 'public' => true ), 'objects' ) as $taxonomy ) {
+			if ( $shown >= self::MAX_TAXONOMIES ) {
+				break;
+			}
+			if ( ! is_taxonomy_viewable( $taxonomy ) ) {
+				continue;
+			}
+			++$shown;
+			$terms = get_terms(
+				array(
+					'taxonomy'   => $taxonomy->name,
+					'orderby'    => 'count',
+					'order'      => 'DESC',
+					'number'     => self::MAX_TERMS,
+					'hide_empty' => false,
+				)
+			);
+			if ( ! is_array( $terms ) || ! $terms ) {
+				continue;
+			}
+			$out .= '<fieldset><legend>' . esc_html( (string) $taxonomy->labels->name ) . '</legend>';
+			foreach ( $terms as $term ) {
+				$pair = $taxonomy->name . ':' . (int) $term->term_id;
+				$on   = in_array( $pair, $ticked, true ) ? ' checked="checked"' : '';
+				$out .= '<label><input type="checkbox" name="terms[]" value="' . esc_attr( $pair ) . '"' . $on . '> ' . esc_html( $term->name ) . '</label><br>';
+			}
+			$out .= '</fieldset>';
+		}
+		return '' === $out ? '<p>No categories, tags or other terms exist yet.</p>' : $out;
+	}
+
+	/**
+	 * The four archive kinds.
+	 *
+	 * @param array<mixed> $current Ticked kinds.
+	 * @return string HTML.
+	 */
+	private static function archives( array $current ): string {
+		$out = '<fieldset><legend>Archive pages</legend>';
+		foreach ( self::ARCHIVE_KINDS as $kind => $label ) {
+			$on   = in_array( $kind, array_map( 'strval', $current ), true ) ? ' checked="checked"' : '';
+			$out .= '<label><input type="checkbox" name="archives[]" value="' . esc_attr( $kind ) . '"' . $on . '> ' . esc_html( $label ) . '</label><br>';
 		}
 		return $out . '</fieldset>';
 	}
