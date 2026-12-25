@@ -155,7 +155,7 @@ final class Lifecycle {
 		$settings = get_option( 'perfhfc_settings', array() );
 		$keep     = is_array( $settings ) && ! empty( $settings['keep_data'] );
 
-		self::clear_cron();
+		Jobs::remove_all();
 		self::delete_form_transients();
 		if ( $keep ) {
 			delete_option( 'perfhfc_front' );

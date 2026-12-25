@@ -77,6 +77,30 @@ final class Jobs {
 	}
 
 	/**
+	 * Uninstall: unschedule every job, then delete our Action Scheduler actions, their logs and the `perfhfc`
+	 * group row, which Action Scheduler keeps after cancelling (QUALITY §3.1: nothing with our prefix is left).
+	 */
+	public static function remove_all(): void {
+		self::unschedule_all();
+		if ( ! function_exists( 'as_get_scheduled_actions' ) || ! class_exists( '\ActionScheduler' ) ) {
+			return;
+		}
+		$ids = as_get_scheduled_actions(
+			array(
+				'group'    => self::GROUP,
+				'per_page' => -1,
+			),
+			'ids'
+		);
+		foreach ( (array) $ids as $id ) {
+			\ActionScheduler::store()->delete_action( (string) $id );
+		}
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Action Scheduler has no API to delete a group.
+		$wpdb->delete( $wpdb->prefix . 'actionscheduler_groups', array( 'slug' => self::GROUP ) );
+	}
+
+	/**
 	 * Run a job once, under its lock. A throwing callback is logged and the lock released.
 	 *
 	 * @param string $name Job name.
