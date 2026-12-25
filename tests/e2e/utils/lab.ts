@@ -66,3 +66,8 @@ export function addOnlyIdsSnippet( postId: number, title: string ): void {
 		`wp eval 'Performant\\HeaderFooterCode\\ChangeService::commit( "added", 0, array( "title" => "${ title }", "code" => "<!-- box -->", "spot" => "footer", "rule" => "only_ids", "rule_values" => "${ postId }", "audience" => "everyone", "priority" => 10, "status" => "on" ) );' --user=admin`
 	);
 }
+
+/** Create the v0.2 rules fixture (SPEC §12): terms, dated posts, pages and one snippet per new rule; replaces the snippets. */
+export function rulesFixture(): { ids: Record< string, number >; posts: Record< string, number >; terms: Record< string, number >; author: number } {
+	return JSON.parse( testsCli( `wp eval-file ${ PLUGIN }/tests/fixtures/rules.php --user=admin` ).trim().split( '\n' ).pop() as string );
+}
