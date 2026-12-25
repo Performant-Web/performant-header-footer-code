@@ -356,4 +356,41 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<td>sometimes</td>', $html );
 		$this->assertStringNotContainsString( 'Everywhere', $html );
 	}
+
+	public function test_list_words_for_the_newest_posts() {
+		$this->as_admin();
+		$this->row(
+			array(
+				'rule'        => 'latest',
+				'rule_values' => '5',
+			)
+		);
+		foreach ( get_posts( array( 'post_type' => 'post', 'post_status' => 'publish', 'fields' => 'ids', 'posts_per_page' => -1 ) ) as $id ) {
+			wp_delete_post( $id, true );
+		}
+		$this->assertStringContainsString( '<td>No published posts yet.</td>', $this->render() );
+		self::factory()->post->create();
+		$this->assertStringContainsString( '<td>Newest 5 posts</td>', $this->render() );
+	}
+
+	public function test_editor_offers_the_newest_posts_with_5_for_a_new_snippet() {
+		$this->as_admin();
+		$html = $this->render( array( 'view' => 'add' ) );
+		$this->assertStringContainsString( 'value="latest"> Only the newest posts', $html );
+		$this->assertStringContainsString( '<label for="perfhfc-latest">How many of the newest posts</label>', $html );
+		$this->assertStringContainsString( 'name="latest" min="1" max="20" value="5"', $html );
+		$id   = $this->row(
+			array(
+				'rule'        => 'latest',
+				'rule_values' => '12',
+			)
+		);
+		$html = $this->render(
+			array(
+				'view' => 'edit',
+				'id'   => $id,
+			)
+		);
+		$this->assertStringContainsString( 'name="latest" min="1" max="20" value="12"', $html );
+	}
 }

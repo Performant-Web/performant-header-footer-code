@@ -23,6 +23,7 @@ final class Editor {
 		'terms'      => 'Posts and archives of chosen categories, tags or other terms',
 		'archives'   => 'Archive pages',
 		'urls'       => 'Only these addresses',
+		'latest'     => 'Only the newest posts',
 	);
 
 	const ARCHIVE_KINDS = array(
@@ -115,6 +116,7 @@ final class Editor {
 			'terms'      => array(),
 			'archives'   => array(),
 			'urls'       => '',
+			'latest'     => 5,
 			'audience'   => 'everyone',
 			'priority'   => 10,
 			'status'     => 'on',
@@ -139,6 +141,7 @@ final class Editor {
 			'terms'      => 'terms' === $row['rule'] && '' !== $values ? explode( ',', $values ) : array(),
 			'archives'   => 'archives' === $row['rule'] && '' !== $values ? explode( ',', $values ) : array(),
 			'urls'       => 'urls' === $row['rule'] ? $values : '',
+			'latest'     => 'latest' === $row['rule'] ? $values : 5,
 			'audience'   => $row['audience'],
 			'priority'   => $row['priority'],
 			'status'     => $row['status'],
@@ -177,6 +180,7 @@ final class Editor {
 			. self::archives( (array) $v['archives'] )
 			. '<p><label for="perfhfc-urls">Addresses</label><br><span id="perfhfc-urls-hint" class="description">One address per line, like /shop or /blog/*</span><br>'
 			. '<textarea id="perfhfc-urls" name="urls" class="regular-text code" rows="4" aria-describedby="perfhfc-urls-hint">' . esc_textarea( (string) $v['urls'] ) . '</textarea></p>'
+			. '<p><label for="perfhfc-latest">How many of the newest posts</label><br><input type="number" id="perfhfc-latest" name="latest" min="1" max="20" value="' . esc_attr( (string) $v['latest'] ) . '"></p>'
 		);
 		self::field( '', 'Visitors', self::radios( 'audience', self::AUDIENCES, (string) $v['audience'] ) );
 		self::field( 'perfhfc-priority', 'Order', '<input type="number" id="perfhfc-priority" name="priority" min="1" max="999" value="' . esc_attr( (string) $v['priority'] ) . '">' );

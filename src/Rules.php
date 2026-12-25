@@ -8,9 +8,21 @@
 namespace Performant\HeaderFooterCode;
 
 /**
- * Pure decisions against the main query. Adds no query: it reads only what WordPress has loaded.
+ * Pure decisions against the main query. Adds no query, apart from the one newest-posts list
+ * the latest rule reads on a single post (SPEC §10 v0.2).
  */
 final class Rules {
+
+	/** The most posts a latest rule may name (SPEC §8 F8). */
+	public const MAX_LATEST = 20;
+
+	/**
+	 * The newest published post IDs, keyed by the posts cache's last_changed, so every latest snippet
+	 * on a page shares one query and a change to any post starts a fresh list.
+	 *
+	 * @var array{key:string,ids:int[]}|null
+	 */
+	private static $newest = null;
 
 	/**
 	 * Does the snippet's page rule and visitor rule both match this request?
@@ -55,6 +67,9 @@ final class Rules {
 		}
 		if ( 'urls' === $rule ) {
 			return self::on_listed_address( $snippet );
+		}
+		if ( 'latest' === $rule ) {
+			return self::is_newest_post( $snippet );
 		}
 		return false;
 	}
@@ -195,6 +210,52 @@ final class Rules {
 	private static function is_listed_post_type( array $snippet ) {
 		$types = array_values( array_filter( self::split( $snippet ), 'post_type_exists' ) );
 		return $types && is_singular( $types );
+	}
+
+	/**
+	 * Is the request a single post among the newest N published posts? Other pages run no query.
+	 *
+	 * @param array<string,mixed> $snippet Carries rule_values, the number N.
+	 * @return bool
+	 */
+	private static function is_newest_post( array $snippet ) {
+		$count = isset( $snippet['rule_values'] ) ? (string) $snippet['rule_values'] : '';
+		if ( ! preg_match( '/^\d+$/', $count ) || (int) $count < 1 || ! is_singular( 'post' ) ) {
+			return false;
+		}
+		$newest = array_slice( self::newest_ids(), 0, min( (int) $count, self::MAX_LATEST ) );
+		return in_array( (int) get_queried_object_id(), $newest, true );
+	}
+
+	/**
+	 * The newest published post IDs, newest first by date and then by ID: one query for the largest N,
+	 * cached by core's query cache against last_changed (0 queries with a persistent object cache).
+	 *
+	 * @return int[]
+	 */
+	private static function newest_ids() {
+		$key = (string) wp_cache_get_last_changed( 'posts' );
+		if ( null === self::$newest || self::$newest['key'] !== $key ) {
+			$query        = new \WP_Query(
+				array(
+					'post_type'           => 'post',
+					'post_status'         => 'publish',
+					'orderby'             => array(
+						'date' => 'DESC',
+						'ID'   => 'DESC',
+					),
+					'fields'              => 'ids',
+					'no_found_rows'       => true,
+					'ignore_sticky_posts' => true,
+					'posts_per_page'      => self::MAX_LATEST,
+				)
+			);
+			self::$newest = array(
+				'key' => $key,
+				'ids' => wp_parse_id_list( (array) $query->posts ),
+			);
+		}
+		return self::$newest['ids'];
 	}
 
 	/**

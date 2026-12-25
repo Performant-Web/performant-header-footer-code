@@ -24,7 +24,7 @@ final class CodeCheck {
 	private const HOST_PATTERN   = '~(?:https?:)?//([a-z0-9.-]+\.[a-z]{2,}|\d{1,3}(?:\.\d{1,3}){3})~i';
 	private const DYNAMIC_TOKENS = array( 'import(', 'fetch(', 'atob(', 'eval(', 'new Function', 'document.write', 'createElement(', 'data:' );
 	private const SPOTS          = array( 'head', 'body_open', 'footer' );
-	private const RULES          = array( 'everywhere', 'front_page', 'only_ids', 'except_ids', 'post_types', 'terms', 'archives', 'urls' );
+	private const RULES          = array( 'everywhere', 'front_page', 'only_ids', 'except_ids', 'post_types', 'terms', 'archives', 'urls', 'latest' );
 	private const KINDS          = array( 'taxonomy', 'author', 'date', 'post_type' );
 	private const AUDIENCES      = array( 'everyone', 'logged_out' );
 	private const LABELS         = array(
@@ -37,6 +37,7 @@ final class CodeCheck {
 		'terms'      => 'Pages',
 		'archives'   => 'Pages',
 		'urls'       => 'Pages',
+		'latest'     => 'Pages',
 		'audience'   => 'Visitors',
 		'priority'   => 'Order',
 		'status'     => 'On',
@@ -45,7 +46,7 @@ final class CodeCheck {
 	/**
 	 * Check and normalise a submitted snippet.
 	 *
-	 * @param array<string,mixed> $input Keys: title, code, spot, rule, ids, post_types, terms, archives, urls, audience, priority, status.
+	 * @param array<string,mixed> $input Keys: title, code, spot, rule, ids, post_types, terms, archives, urls, latest, audience, priority, status.
 	 * @return array{ok:bool,error:string,values:array<string,mixed>,ignored:string[]}
 	 */
 	public static function check( array $input ): array {
@@ -167,6 +168,7 @@ final class CodeCheck {
 			'terms'      => $list( 'terms' ),
 			'archives'   => $list( 'archives' ),
 			'urls'       => $str( 'urls' ),
+			'latest'     => $str( 'latest' ),
 			'audience'   => $str( 'audience', 'everyone' ),
 			'priority'   => $str( 'priority', '10' ),
 			'status'     => $str( 'status' ),
@@ -231,6 +233,9 @@ final class CodeCheck {
 		}
 		if ( array_diff( $in['archives'], self::KINDS ) ) {
 			return self::invalid( 'archives' );
+		}
+		if ( 'latest' === $in['rule'] && ( ! preg_match( '/^\d+$/', $in['latest'] ) || (int) $in['latest'] < 1 || (int) $in['latest'] > Rules::MAX_LATEST ) ) {
+			return self::invalid( 'latest' );
 		}
 		$viewable = self::viewable_types();
 		foreach ( $in['post_types'] as $type ) {
@@ -357,6 +362,9 @@ final class CodeCheck {
 		}
 		if ( 'urls' === $in['rule'] ) {
 			return implode( "\n", self::addresses( $in['urls'] ) );
+		}
+		if ( 'latest' === $in['rule'] ) {
+			return (string) (int) $in['latest'];
 		}
 		if ( 'archives' === $in['rule'] ) {
 			return implode( ',', array_intersect( self::KINDS, $in['archives'] ) );
