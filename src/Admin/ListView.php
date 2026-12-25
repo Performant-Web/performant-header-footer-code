@@ -42,7 +42,7 @@ final class ListView {
 		$rows   = null === $status ? $all : array_values( array_filter( $all, static fn( $row ) => $row['status'] === $status ) );
 		$latest = History::latest_for( array_column( $rows, 'id' ) );
 		$live   = self::live_ids( $rows );
-		$terms  = self::live_terms( $rows );
+		$terms  = self::live_terms( $rows ) + self::posts_state( $rows );
 		echo '<div style="overflow-x:auto;max-width:100%;position:relative"><table class="widefat striped"><thead><tr>';
 		foreach ( array( 'Title', 'Where', 'Pages', 'Visitors', 'Order', 'Status', 'Hosts', 'Last changed' ) as $column ) {
 			echo '<th scope="col">' . esc_html( $column ) . '</th>';
@@ -172,6 +172,8 @@ final class ListView {
 				return 'Archive pages';
 			case 'urls':
 				return sprintf( 'Only %d addresses', count( array_diff( explode( "\n", (string) $row['rule_values'] ), array( '' ) ) ) );
+			case 'latest':
+				return isset( $live['latest'] ) ? sprintf( 'Newest %d posts', (int) $row['rule_values'] ) : 'No published posts yet.';
 			default:
 				// Rules prints an unknown rule nowhere, so never call it Everywhere (SPEC §15 item 5).
 				return (string) $row['rule'];
@@ -265,6 +267,17 @@ final class ListView {
 			$live[ $term->taxonomy . ':' . $term->term_id ] = true;
 		}
 		return $live;
+	}
+
+	/**
+	 * Marks 'latest' when a row has the latest rule and the site has a published post: core's cached count, read once.
+	 *
+	 * @param list<array<string, mixed>> $rows Snippets.
+	 * @return array<string, true>
+	 */
+	private static function posts_state( array $rows ): array {
+		$latest = in_array( 'latest', array_column( $rows, 'rule' ), true );
+		return $latest && (int) wp_count_posts( 'post' )->publish > 0 ? array( 'latest' => true ) : array();
 	}
 
 	/**

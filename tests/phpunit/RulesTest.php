@@ -321,4 +321,87 @@ class RulesTest extends WP_UnitTestCase {
 		$this->assertTrue( Rules::applies( $this->snippet( 'urls', "/x\n/shop/*" ) ) );
 		$this->assertSame( $before, $GLOBALS['wpdb']->num_queries );
 	}
+
+	/**
+	 * A published post at a given date.
+	 *
+	 * @param string $date   Y-m-d H:i:s.
+	 * @param string $status Post status.
+	 * @return int
+	 */
+	private function post_at( string $date, string $status = 'publish' ): int {
+		return self::factory()->post->create(
+			array(
+				'post_date'   => $date,
+				'post_status' => $status,
+			)
+		);
+	}
+
+	/**
+	 * Does latest = $n match the single post $id?
+	 *
+	 * @param int $id A post ID.
+	 * @param int $n  How many of the newest posts.
+	 * @return bool
+	 */
+	private function latest_on( int $id, int $n ): bool {
+		$this->go_to( get_permalink( $id ) );
+		return $this->page_matches( 'latest', (string) $n );
+	}
+
+	public function test_latest_matches_only_the_newest_n_published_posts() {
+		$d1   = $this->post_at( '2026-01-01 10:00:00' );
+		$d2   = $this->post_at( '2026-01-02 10:00:00' );
+		$d3   = $this->post_at( '2026-01-03 10:00:00' );
+		$page = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$this->assertTrue( $this->latest_on( $d3, 2 ) );
+		$this->assertTrue( $this->latest_on( $d2, 2 ) );
+		$this->assertFalse( $this->latest_on( $d1, 2 ) );
+		$this->assertFalse( $this->latest_on( $page, 2 ) );
+		$this->go_to( '/' );
+		$this->assertFalse( $this->page_matches( 'latest', '2' ) );
+
+		$this->post_at( '2026-01-05 10:00:00', 'draft' );
+		$this->assertTrue( $this->latest_on( $d2, 2 ), 'a newer draft takes no place' );
+
+		$d4 = $this->post_at( '2026-01-04 10:00:00' );
+		$this->assertTrue( $this->latest_on( $d4, 2 ) );
+		$this->assertFalse( $this->latest_on( $d2, 2 ), 'a newer post pushes d2 out' );
+
+		wp_update_post(
+			array(
+				'ID'          => $d4,
+				'post_status' => 'draft',
+			)
+		);
+		$this->assertTrue( $this->latest_on( $d2, 2 ), 'a post moved to draft leaves the N' );
+		$this->assertFalse( $this->latest_on( $d1, 2 ) );
+	}
+
+	public function test_latest_orders_posts_of_the_same_date_higher_id_first() {
+		$low  = $this->post_at( '2026-02-01 10:00:00' );
+		$high = $this->post_at( '2026-02-01 10:00:00' );
+		$this->assertTrue( $this->latest_on( $high, 1 ) );
+		$this->assertFalse( $this->latest_on( $low, 1 ) );
+	}
+
+	public function test_latest_adds_one_query_on_a_single_post_and_none_elsewhere() {
+		$post  = $this->post_at( '2026-03-01 10:00:00' );
+		$page  = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$two   = array( $this->snippet( 'latest', '2' ), $this->snippet( 'latest', '5' ) );
+		$count = function () use ( $two ): int {
+			$before = $GLOBALS['wpdb']->num_queries;
+			foreach ( $two as $snippet ) {
+				Rules::applies( $snippet );
+			}
+			return $GLOBALS['wpdb']->num_queries - $before;
+		};
+		$this->go_to( get_permalink( $post ) );
+		$this->assertSame( 1, $count(), 'two latest snippets share one query (SPEC §10)' );
+		$this->go_to( get_permalink( $page ) );
+		$this->assertSame( 0, $count() );
+		$this->go_to( '/' );
+		$this->assertSame( 0, $count() );
+	}
 }

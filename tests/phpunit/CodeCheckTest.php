@@ -210,4 +210,26 @@ class CodeCheckTest extends WP_UnitTestCase {
 		$this->assertSame( 'urls', $r['values']['rule'] );
 		$this->assertSame( "/shop/*\n/about\n/", $r['values']['rule_values'] );
 	}
+
+	private function latest_check( string $n ): array {
+		return $this->run_check(
+			array(
+				'rule'   => 'latest',
+				'latest' => $n,
+			)
+		);
+	}
+
+	public function test_latest_takes_a_whole_number_from_1_to_20() {
+		foreach ( array( '0', '21', 'abc', '', '5.5' ) as $n ) {
+			$r = $this->latest_check( $n );
+			$this->assertSame( 'Pages' . self::BAD, $r['error'], "latest = '$n'" );
+		}
+		foreach ( array( '1', '20' ) as $n ) {
+			$r = $this->latest_check( $n );
+			$this->assertTrue( $r['ok'], $n );
+			$this->assertSame( 'latest', $r['values']['rule'] );
+			$this->assertSame( $n, $r['values']['rule_values'] );
+		}
+	}
 }
