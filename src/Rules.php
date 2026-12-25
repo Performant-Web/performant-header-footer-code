@@ -53,6 +53,9 @@ final class Rules {
 		if ( 'archives' === $rule ) {
 			return self::on_listed_archive( self::split( $snippet ) );
 		}
+		if ( 'urls' === $rule ) {
+			return self::on_listed_address( $snippet );
+		}
 		return false;
 	}
 
@@ -129,6 +132,58 @@ final class Rules {
 			|| ( in_array( 'author', $kinds, true ) && is_author() )
 			|| ( in_array( 'date', $kinds, true ) && is_date() )
 			|| ( in_array( 'post_type', $kinds, true ) && is_post_type_archive() );
+	}
+
+	/**
+	 * Does the request's path, from the site's own root, equal a listed address or start with one ending in *?
+	 * Reads only the request and home_url(), so it works on any front-end page, 404 included.
+	 *
+	 * @param array<string,mixed> $snippet Carries rule_values, newline-separated addresses.
+	 * @return bool
+	 */
+	private static function on_listed_address( array $snippet ) {
+		$path = self::request_path();
+		foreach ( explode( "\n", isset( $snippet['rule_values'] ) ? (string) $snippet['rule_values'] : '' ) as $address ) {
+			if ( '' === $address ) {
+				continue;
+			}
+			if ( '*' === substr( $address, -1 ) ) {
+				if ( 0 === strpos( $path, substr( $address, 0, -1 ) ) ) {
+					return true;
+				}
+				continue;
+			}
+			if ( self::untrail( $address ) === $path ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The request's decoded path, relative to the site's own path, without a trailing slash (but at least /).
+	 *
+	 * @return string
+	 */
+	private static function request_path() {
+		$uri  = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_unslash( $_SERVER['REQUEST_URI'] ) : '/'; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared, never printed or stored.
+		$path = rawurldecode( (string) wp_parse_url( $uri, PHP_URL_PATH ) );
+		$home = self::untrail( (string) wp_parse_url( home_url(), PHP_URL_PATH ) );
+		if ( '/' !== $home && ( $path === $home || 0 === strpos( $path, $home . '/' ) ) ) {
+			$path = substr( $path, strlen( $home ) );
+		}
+		return self::untrail( '' === $path ? '/' : $path );
+	}
+
+	/**
+	 * A path without its trailing slash; the root stays /.
+	 *
+	 * @param string $path A path.
+	 * @return string
+	 */
+	private static function untrail( string $path ) {
+		$trimmed = rtrim( $path, '/' );
+		return '' === $trimmed ? '/' : $trimmed;
 	}
 
 	/**

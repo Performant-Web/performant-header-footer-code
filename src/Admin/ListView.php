@@ -155,6 +155,8 @@ final class ListView {
 	private static function pages( array $row, array $live ): string {
 		$values = self::values( $row );
 		switch ( $row['rule'] ) {
+			case 'everywhere':
+				return 'Everywhere';
 			case 'front_page':
 				return 'Home page';
 			case 'only_ids':
@@ -168,8 +170,11 @@ final class ListView {
 				return sprintf( 'Posts and archives of %d %s', count( $left ), 1 === count( $left ) ? 'term' : 'terms' );
 			case 'archives':
 				return 'Archive pages';
+			case 'urls':
+				return sprintf( 'Only %d addresses', count( array_diff( explode( "\n", (string) $row['rule_values'] ), array( '' ) ) ) );
 			default:
-				return 'Everywhere';
+				// Rules prints an unknown rule nowhere, so never call it Everywhere (SPEC §15 item 5).
+				return (string) $row['rule'];
 		}
 	}
 

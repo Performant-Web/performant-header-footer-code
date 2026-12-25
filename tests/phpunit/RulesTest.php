@@ -264,4 +264,61 @@ class RulesTest extends WP_UnitTestCase {
 		$this->page_matches( 'archives', 'taxonomy,author,date,post_type' );
 		$this->assertSame( $before, $GLOBALS['wpdb']->num_queries );
 	}
+
+	/**
+	 * Go to an address the way a visitor's request names it.
+	 *
+	 * @param string $uri The request URI.
+	 */
+	private function visit( string $uri ): void {
+		$this->go_to( $uri );
+		$_SERVER['REQUEST_URI'] = $uri;
+	}
+
+	public function test_urls_match_exact_addresses_and_prefixes_ending_in_a_star() {
+		$this->visit( '/shop/' );
+		$this->assertTrue( $this->page_matches( 'urls', '/shop' ) );
+		$this->assertFalse( $this->page_matches( 'urls', '/shop/*' ) );
+		$this->assertFalse( $this->page_matches( 'urls', '/Shop' ) );
+		$this->visit( '/shop/boots/' );
+		$this->assertFalse( $this->page_matches( 'urls', '/shop' ) );
+		$this->assertTrue( $this->page_matches( 'urls', '/shop/*' ) );
+		$this->assertTrue( $this->page_matches( 'urls', "/nope\n/shop/*" ) );
+		$this->visit( '/pricing/?utm_source=x' );
+		$this->assertTrue( $this->page_matches( 'urls', '/pricing' ) );
+		$this->visit( '/a%20b/' );
+		$this->assertTrue( $this->page_matches( 'urls', '/a b' ) );
+	}
+
+	public function test_urls_root_matches_a_query_only_request_and_not_a_sub_path() {
+		$post = self::factory()->post->create();
+		$this->visit( "/?p=$post" );
+		$this->assertTrue( $this->page_matches( 'urls', '/' ) );
+		$this->visit( '/a/' );
+		$this->assertFalse( $this->page_matches( 'urls', '/' ) );
+	}
+
+	public function test_urls_match_a_404() {
+		$this->visit( '/nope/' );
+		$this->assertTrue( is_404() );
+		$this->assertTrue( $this->page_matches( 'urls', '/nope' ) );
+	}
+
+	public function test_urls_are_compared_from_the_sites_own_root() {
+		$home = static fn() => 'http://example.org/blog';
+		add_filter( 'home_url', $home );
+		$this->visit( '/blog/about/' );
+		$about = $this->page_matches( 'urls', '/about' );
+		$whole = $this->page_matches( 'urls', '/blog/about' );
+		remove_filter( 'home_url', $home );
+		$this->assertTrue( $about );
+		$this->assertFalse( $whole );
+	}
+
+	public function test_urls_add_no_query() {
+		$this->visit( '/shop/boots/' );
+		$before = $GLOBALS['wpdb']->num_queries;
+		$this->assertTrue( Rules::applies( $this->snippet( 'urls', "/x\n/shop/*" ) ) );
+		$this->assertSame( $before, $GLOBALS['wpdb']->num_queries );
+	}
 }

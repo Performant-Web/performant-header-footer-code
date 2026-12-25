@@ -22,6 +22,7 @@ final class Editor {
 		'post_types' => 'These post types',
 		'terms'      => 'Posts and archives of chosen categories, tags or other terms',
 		'archives'   => 'Archive pages',
+		'urls'       => 'Only these addresses',
 	);
 
 	const ARCHIVE_KINDS = array(
@@ -113,6 +114,7 @@ final class Editor {
 			'post_types' => array(),
 			'terms'      => array(),
 			'archives'   => array(),
+			'urls'       => '',
 			'audience'   => 'everyone',
 			'priority'   => 10,
 			'status'     => 'on',
@@ -136,6 +138,7 @@ final class Editor {
 			'post_types' => 'post_types' === $row['rule'] && '' !== $values ? explode( ',', $values ) : array(),
 			'terms'      => 'terms' === $row['rule'] && '' !== $values ? explode( ',', $values ) : array(),
 			'archives'   => 'archives' === $row['rule'] && '' !== $values ? explode( ',', $values ) : array(),
+			'urls'       => 'urls' === $row['rule'] ? $values : '',
 			'audience'   => $row['audience'],
 			'priority'   => $row['priority'],
 			'status'     => $row['status'],
@@ -172,6 +175,8 @@ final class Editor {
 			. self::post_types( (array) $v['post_types'] )
 			. self::terms( (array) $v['terms'] )
 			. self::archives( (array) $v['archives'] )
+			. '<p><label for="perfhfc-urls">Addresses</label><br><span id="perfhfc-urls-hint" class="description">One address per line, like /shop or /blog/*</span><br>'
+			. '<textarea id="perfhfc-urls" name="urls" class="regular-text code" rows="4" aria-describedby="perfhfc-urls-hint">' . esc_textarea( (string) $v['urls'] ) . '</textarea></p>'
 		);
 		self::field( '', 'Visitors', self::radios( 'audience', self::AUDIENCES, (string) $v['audience'] ) );
 		self::field( 'perfhfc-priority', 'Order', '<input type="number" id="perfhfc-priority" name="priority" min="1" max="999" value="' . esc_attr( (string) $v['priority'] ) . '">' );
