@@ -169,4 +169,99 @@ class RulesTest extends WP_UnitTestCase {
 		Rules::applies( $this->snippet( 'front_page' ) );
 		$this->assertSame( $before, $GLOBALS['wpdb']->num_queries );
 	}
+
+	public function test_terms_apply_on_posts_and_archive_of_a_listed_term_only() {
+		$news  = self::factory()->category->create( array( 'name' => 'News' ) );
+		$other = self::factory()->category->create( array( 'name' => 'Other' ) );
+		$in    = self::factory()->post->create( array( 'post_category' => array( $news ) ) );
+		$out   = self::factory()->post->create( array( 'post_category' => array( $other ) ) );
+		$pair  = "category:$news";
+
+		$this->go_to( "/?p=$in" );
+		$this->assertTrue( $this->page_matches( 'terms', $pair ) );
+		$this->go_to( "/?cat=$news" );
+		$this->assertTrue( $this->page_matches( 'terms', $pair ) );
+		$this->go_to( "/?p=$out" );
+		$this->assertFalse( $this->page_matches( 'terms', $pair ) );
+		$this->go_to( "/?cat=$other" );
+		$this->assertFalse( $this->page_matches( 'terms', $pair ) );
+	}
+
+	public function test_terms_do_not_include_child_terms() {
+		$world  = self::factory()->category->create( array( 'name' => 'World' ) );
+		$europe = self::factory()->category->create(
+			array(
+				'name'   => 'Europe',
+				'parent' => $world,
+			)
+		);
+		$post   = self::factory()->post->create( array( 'post_category' => array( $europe ) ) );
+		$this->go_to( "/?p=$post" );
+		$this->assertFalse( $this->page_matches( 'terms', "category:$world" ) );
+		$this->assertTrue( $this->page_matches( 'terms', "category:$europe" ) );
+	}
+
+	public function test_a_post_in_two_listed_terms_is_one_match_and_a_deleted_term_matches_nowhere() {
+		$a    = self::factory()->category->create();
+		$b    = self::factory()->category->create();
+		$post = self::factory()->post->create( array( 'post_category' => array( $a, $b ) ) );
+		$this->go_to( "/?p=$post" );
+		$this->assertTrue( $this->page_matches( 'terms', "category:$a,category:$b" ) );
+
+		wp_delete_term( $a, 'category' );
+		wp_delete_term( $b, 'category' );
+		$this->go_to( "/?p=$post" );
+		$this->assertFalse( $this->page_matches( 'terms', "category:$a,category:$b" ) );
+	}
+
+	public function test_a_term_of_an_unregistered_taxonomy_is_ignored() {
+		$post = self::factory()->post->create();
+		$this->go_to( "/?p=$post" );
+		$this->assertFalse( $this->page_matches( 'terms', 'gone:5' ) );
+	}
+
+	public function test_archives_match_by_kind() {
+		$user = self::factory()->user->create();
+		$post = self::factory()->post->create(
+			array(
+				'post_author' => $user,
+				'post_date'   => '2024-03-05 10:00:00',
+			)
+		);
+		$cat  = self::factory()->category->create();
+
+		$this->go_to( "/?author=$user" );
+		$this->assertTrue( $this->page_matches( 'archives', 'author,date' ) );
+		$this->go_to( '/?m=202403' );
+		$this->assertTrue( $this->page_matches( 'archives', 'author,date' ) );
+		$this->go_to( '/' );
+		$this->assertFalse( $this->page_matches( 'archives', 'author,date' ) );
+		$this->go_to( "/?cat=$cat" );
+		$this->assertFalse( $this->page_matches( 'archives', 'author,date' ) );
+		$this->assertTrue( $this->page_matches( 'archives', 'taxonomy' ) );
+		$this->go_to( "/?p=$post" );
+		$this->assertFalse( $this->page_matches( 'archives', 'taxonomy,author,date,post_type' ) );
+
+		register_post_type(
+			'book',
+			array(
+				'public'      => true,
+				'has_archive' => true,
+			)
+		);
+		$this->go_to( '/?post_type=book' );
+		$this->assertTrue( $this->page_matches( 'archives', 'post_type' ) );
+	}
+
+	public function test_terms_and_archives_add_no_query_of_ours_on_a_primed_post() {
+		$cat  = self::factory()->category->create();
+		$post = self::factory()->post->create( array( 'post_category' => array( $cat ) ) );
+		$this->go_to( "/?p=$post" );
+		get_the_terms( $post, 'category' );
+
+		$before = $GLOBALS['wpdb']->num_queries;
+		$this->assertTrue( $this->page_matches( 'terms', "category:$cat" ) );
+		$this->page_matches( 'archives', 'taxonomy,author,date,post_type' );
+		$this->assertSame( $before, $GLOBALS['wpdb']->num_queries );
+	}
 }

@@ -47,6 +47,12 @@ final class Rules {
 		if ( 'post_types' === $rule ) {
 			return self::is_listed_post_type( $snippet );
 		}
+		if ( 'terms' === $rule ) {
+			return self::on_listed_term( self::split( $snippet ) );
+		}
+		if ( 'archives' === $rule ) {
+			return self::on_listed_archive( self::split( $snippet ) );
+		}
 		return false;
 	}
 
@@ -84,6 +90,45 @@ final class Rules {
 		return is_home()
 			&& 'page' === get_option( 'show_on_front' )
 			&& in_array( (int) get_option( 'page_for_posts' ), $ids, true );
+	}
+
+	/**
+	 * Is the request a post in a listed term, or the archive of one? Child terms are not included.
+	 *
+	 * @param string[] $pairs Stored taxonomy:id pairs.
+	 * @return bool
+	 */
+	private static function on_listed_term( array $pairs ) {
+		$by_taxonomy = array();
+		foreach ( $pairs as $pair ) {
+			$parts = explode( ':', $pair, 2 );
+			if ( 2 === count( $parts ) && taxonomy_exists( $parts[0] ) ) {
+				$by_taxonomy[ $parts[0] ][] = (int) $parts[1];
+			}
+		}
+		if ( is_singular() ) {
+			foreach ( $by_taxonomy as $taxonomy => $ids ) {
+				if ( has_term( $ids, $taxonomy, get_queried_object_id() ) ) {
+					return true;
+				}
+			}
+			return false;
+		}
+		$object = ( is_category() || is_tag() || is_tax() ) ? get_queried_object() : null;
+		return $object instanceof \WP_Term && in_array( $object->taxonomy . ':' . $object->term_id, $pairs, true );
+	}
+
+	/**
+	 * Is the request one of the listed kinds of archive?
+	 *
+	 * @param string[] $kinds Stored kinds.
+	 * @return bool
+	 */
+	private static function on_listed_archive( array $kinds ) {
+		return ( in_array( 'taxonomy', $kinds, true ) && ( is_category() || is_tag() || is_tax() ) )
+			|| ( in_array( 'author', $kinds, true ) && is_author() )
+			|| ( in_array( 'date', $kinds, true ) && is_date() )
+			|| ( in_array( 'post_type', $kinds, true ) && is_post_type_archive() );
 	}
 
 	/**
