@@ -18,11 +18,13 @@ final class CodeCheck {
 	public const MAX_IDS   = 50;
 	public const MAX_TYPES = 20;
 	public const MAX_HOSTS = 20;
+	public const MAX_URLS  = 20;
+	public const MAX_URL   = 200;
 
 	private const HOST_PATTERN   = '~(?:https?:)?//([a-z0-9.-]+\.[a-z]{2,}|\d{1,3}(?:\.\d{1,3}){3})~i';
 	private const DYNAMIC_TOKENS = array( 'import(', 'fetch(', 'atob(', 'eval(', 'new Function', 'document.write', 'createElement(', 'data:' );
 	private const SPOTS          = array( 'head', 'body_open', 'footer' );
-	private const RULES          = array( 'everywhere', 'front_page', 'only_ids', 'except_ids', 'post_types', 'terms', 'archives' );
+	private const RULES          = array( 'everywhere', 'front_page', 'only_ids', 'except_ids', 'post_types', 'terms', 'archives', 'urls' );
 	private const KINDS          = array( 'taxonomy', 'author', 'date', 'post_type' );
 	private const AUDIENCES      = array( 'everyone', 'logged_out' );
 	private const LABELS         = array(
@@ -34,6 +36,7 @@ final class CodeCheck {
 		'post_types' => 'Pages',
 		'terms'      => 'Pages',
 		'archives'   => 'Pages',
+		'urls'       => 'Pages',
 		'audience'   => 'Visitors',
 		'priority'   => 'Order',
 		'status'     => 'On',
@@ -42,7 +45,7 @@ final class CodeCheck {
 	/**
 	 * Check and normalise a submitted snippet.
 	 *
-	 * @param array<string,mixed> $input Keys: title, code, spot, rule, ids, post_types, audience, priority, status.
+	 * @param array<string,mixed> $input Keys: title, code, spot, rule, ids, post_types, terms, archives, urls, audience, priority, status.
 	 * @return array{ok:bool,error:string,values:array<string,mixed>,ignored:string[]}
 	 */
 	public static function check( array $input ): array {
@@ -52,6 +55,9 @@ final class CodeCheck {
 			'kept'    => array(),
 			'ignored' => array(),
 		);
+		if ( '' === $error && 'urls' === $in['rule'] ) {
+			$error = self::urls_error( $in['urls'] );
+		}
 		if ( '' === $error ) {
 			$ids   = self::resolve_ids( $in );
 			$error = self::ids_and_types_error( $in, $ids['kept'] );
@@ -160,6 +166,7 @@ final class CodeCheck {
 			'post_types' => $list( 'post_types' ),
 			'terms'      => $list( 'terms' ),
 			'archives'   => $list( 'archives' ),
+			'urls'       => $str( 'urls' ),
 			'audience'   => $str( 'audience', 'everyone' ),
 			'priority'   => $str( 'priority', '10' ),
 			'status'     => $str( 'status' ),
@@ -348,6 +355,9 @@ final class CodeCheck {
 		if ( 'terms' === $in['rule'] ) {
 			return implode( ',', $kept );
 		}
+		if ( 'urls' === $in['rule'] ) {
+			return implode( "\n", self::addresses( $in['urls'] ) );
+		}
 		if ( 'archives' === $in['rule'] ) {
 			return implode( ',', array_intersect( self::KINDS, $in['archives'] ) );
 		}
@@ -357,6 +367,41 @@ final class CodeCheck {
 			return implode( ',', $types );
 		}
 		return '';
+	}
+
+	/**
+	 * The address refusals (SPEC §8 F9): none kept, then each line in order, then too many.
+	 *
+	 * @param string $text The typed addresses, one per line.
+	 */
+	private static function urls_error( string $text ): string {
+		$kept = self::addresses( $text );
+		if ( ! $kept ) {
+			return 'Enter at least one address.';
+		}
+		foreach ( $kept as $line => $address ) {
+			if ( '/' !== $address[0] || strpbrk( $address, '?#' ) || false !== strpos( substr( $address, 0, -1 ), '*' ) || mb_strlen( $address ) > self::MAX_URL ) {
+				return sprintf( 'Address %d must start with /, have no ? or #, and use * only at the end.', $line );
+			}
+		}
+		return count( $kept ) > self::MAX_URLS ? self::invalid( 'urls' ) : '';
+	}
+
+	/**
+	 * The typed addresses, trimmed, without blank lines or repeats, keyed by their 1-based line number as typed.
+	 *
+	 * @param string $text The typed addresses, one per line.
+	 * @return array<int,string>
+	 */
+	private static function addresses( string $text ): array {
+		$kept = array();
+		foreach ( explode( "\n", str_replace( "\r\n", "\n", $text ) ) as $i => $line ) {
+			$line = trim( $line );
+			if ( '' !== $line && ! in_array( $line, $kept, true ) ) {
+				$kept[ $i + 1 ] = $line;
+			}
+		}
+		return $kept;
 	}
 
 	/**

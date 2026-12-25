@@ -320,4 +320,40 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertSame( 200, preg_match_all( '#name="terms\[\]" value="category:#', $html ) );
 		$this->assertLessThan( strpos( $html, 'value="category:' . $ids[0] . '"' ), strpos( $html, 'value="category:' . $top . '"' ) );
 	}
+
+	public function test_editor_offers_addresses_with_their_hint_and_fills_them_on_edit() {
+		$this->as_admin();
+		$html = $this->render( array( 'view' => 'add' ) );
+		$this->assertStringContainsString( 'value="urls"> Only these addresses', $html );
+		$this->assertStringContainsString( 'name="urls" class="regular-text code" rows="4" aria-describedby="perfhfc-urls-hint"', $html );
+		$this->assertStringContainsString( '<span id="perfhfc-urls-hint" class="description">One address per line, like /shop or /blog/*</span>', $html );
+		$id   = $this->row(
+			array(
+				'rule'        => 'urls',
+				'rule_values' => "/shop/*\n/about",
+			)
+		);
+		$html = $this->render(
+			array(
+				'view' => 'edit',
+				'id'   => $id,
+			)
+		);
+		$this->assertStringContainsString( "aria-describedby=\"perfhfc-urls-hint\">/shop/*\n/about</textarea>", $html );
+	}
+
+	public function test_list_words_for_addresses_and_an_unknown_rule() {
+		$this->as_admin();
+		$this->row(
+			array(
+				'rule'        => 'urls',
+				'rule_values' => "/a\n/b/*\n/c",
+			)
+		);
+		$this->row( array( 'rule' => 'sometimes' ) );
+		$html = $this->render();
+		$this->assertStringContainsString( 'Only 3 addresses', $html );
+		$this->assertStringContainsString( '<td>sometimes</td>', $html );
+		$this->assertStringNotContainsString( 'Everywhere', $html );
+	}
 }

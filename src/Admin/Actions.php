@@ -244,7 +244,7 @@ final class Actions {
 	private static function submitted(): array {
 		$post  = wp_unslash( $_POST ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- the code is printed as typed; CodeCheck validates it.
 		$input = array();
-		foreach ( array( 'title', 'code', 'spot', 'rule', 'ids', 'audience', 'priority', 'status', 'post_types', 'terms', 'archives' ) as $key ) {
+		foreach ( array( 'title', 'code', 'spot', 'rule', 'ids', 'audience', 'priority', 'status', 'post_types', 'terms', 'archives', 'urls' ) as $key ) {
 			if ( isset( $post[ $key ] ) ) {
 				$input[ $key ] = $post[ $key ];
 			}

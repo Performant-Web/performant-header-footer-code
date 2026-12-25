@@ -175,4 +175,39 @@ class CodeCheckTest extends WP_UnitTestCase {
 		$this->assertSame( 'Pages' . self::BAD, $this->rule_check( 'terms', array( 'category:abc' ) )['error'] );
 		$this->assertSame( 'Pages' . self::BAD, $this->rule_check( 'archives', array( 'weekly' ) )['error'] );
 	}
+
+	private const ADDRESS_MSG = 'Address %d must start with /, have no ? or #, and use * only at the end.';
+
+	private function urls_check( string $urls ): array {
+		return $this->run_check(
+			array(
+				'rule' => 'urls',
+				'urls' => $urls,
+			)
+		);
+	}
+
+	public function test_urls_refuse_a_bad_line_naming_its_number_as_typed() {
+		foreach ( array( 'shop', '/a?b=1', '/x*y', '/a#b' ) as $line ) {
+			$this->assertSame( sprintf( self::ADDRESS_MSG, 1 ), $this->urls_check( $line )['error'], $line );
+		}
+		$this->assertSame( sprintf( self::ADDRESS_MSG, 2 ), $this->urls_check( "\nshop" )['error'] );
+		$this->assertSame( sprintf( self::ADDRESS_MSG, 3 ), $this->urls_check( "/ok\r\n\r\nshop" )['error'] );
+	}
+
+	public function test_urls_length_count_and_empty() {
+		$this->assertTrue( $this->urls_check( '/' . str_repeat( 'é', 199 ) )['ok'] );
+		$this->assertSame( sprintf( self::ADDRESS_MSG, 1 ), $this->urls_check( '/' . str_repeat( 'a', 200 ) )['error'] );
+		$many = implode( "\n", array_map( static fn( $i ) => "/p$i", range( 1, 21 ) ) );
+		$this->assertSame( 'Pages' . self::BAD, $this->urls_check( $many )['error'] );
+		$this->assertTrue( $this->urls_check( implode( "\n", array_map( static fn( $i ) => "/p$i", range( 1, 20 ) ) ) . "\n/p1" )['ok'] );
+		$this->assertSame( 'Enter at least one address.', $this->urls_check( " \n\r\n  " )['error'] );
+	}
+
+	public function test_urls_store_kept_lines_in_order_without_blanks_or_repeats() {
+		$r = $this->urls_check( "  /shop/* \n\n/about\r\n/shop/*\n/" );
+		$this->assertTrue( $r['ok'] );
+		$this->assertSame( 'urls', $r['values']['rule'] );
+		$this->assertSame( "/shop/*\n/about\n/", $r['values']['rule_values'] );
+	}
 }
