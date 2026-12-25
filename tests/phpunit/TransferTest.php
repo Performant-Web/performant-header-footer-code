@@ -18,6 +18,8 @@ use Performant\HeaderFooterCode\Transfer;
 use WP_UnitTestCase;
 use WPDieException;
 
+require_once dirname( __DIR__ ) . '/e2e/fixtures/hfc-lab.php';
+
 // phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.Security.NonceVerification, WordPress.Arrays.ArrayDeclarationSpacing
 
 /**
@@ -139,5 +141,177 @@ class TransferTest extends WP_UnitTestCase {
 		$_REQUEST['_wpnonce'] = 'nope';
 		$this->expectException( WPDieException::class );
 		TransferActions::export();
+	}
+
+	private function export_of( int $n ): string {
+		$snippets = array();
+		for ( $i = 1; $i <= $n; $i++ ) {
+			$snippets[] = array(
+				'title'       => "S$i",
+				'code'        => "<!-- s$i -->",
+				'spot'        => 'head',
+				'rule'        => 'everywhere',
+				'rule_values' => '',
+				'audience'    => 'everyone',
+				'priority'    => 10,
+				'extra'       => 'ignored',
+			);
+		}
+		return wp_json_encode(
+			array(
+				'plugin'   => 'performant-header-footer-code',
+				'format'   => 1,
+				'snippets' => $snippets,
+			)
+		);
+	}
+
+	private function run_import( string $text ): array {
+		$check = Transfer::check_import( $text );
+		return $check['ok'] ? Transfer::import( $check['snippets'] ) : array( 'ok' => false, 'message' => $check['error'] );
+	}
+
+	private function history_rows(): int {
+		return (int) $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM ' . History::table() );
+	}
+
+	public function test_import_adds_every_snippet_off_with_history(): void {
+		$result = $this->run_import( $this->export_of( 7 ) );
+		$this->assertSame( 'Imported 7 snippets. They are all off: check each one, then turn it on.', $result['message'] );
+		$this->assertSame( 7, Snippets::count( 'off' ) );
+		$this->assertSame( 7, Snippets::count() );
+		$this->assertSame( 0, Snippets::counts()['on'] );
+		$this->assertSame( 0, (int) get_option( 'perfhfc_front' )['on'] );
+		$this->assertSame( 7, (int) $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM ' . History::table() . " WHERE action = 'added' AND source = 'import'" ) );
+		$this->run_import( $this->export_of( 7 ) );
+		$this->assertSame( 14, Snippets::count() );
+	}
+
+	public function test_missing_priority_is_10_and_unknown_keys_are_ignored(): void {
+		$data = json_decode( $this->export_of( 1 ), true );
+		unset( $data['snippets'][0]['priority'] );
+		$this->run_import( wp_json_encode( $data ) );
+		$this->assertSame( 10, (int) Snippets::list()[0]['priority'] );
+	}
+
+	public function test_refusals_store_nothing(): void {
+		$php = json_decode( $this->export_of( 3 ), true );
+
+		$php['snippets'][1]['code'] = '<?php echo 1;';
+
+		$ids = json_decode( $this->export_of( 1 ), true );
+
+		$ids['snippets'][0]['rule'] = 'only_ids';
+
+		$ids['snippets'][0]['rule_values'] = '999999';
+
+		$not_ours = "This isn't an export from this plugin.";
+
+		$cases = array(
+			array( 'Snippet 2: This code contains PHP', wp_json_encode( $php ) ),
+			array( 'Snippet 1: Enter at least one ID of an existing post or page.', wp_json_encode( $ids ) ),
+			array( 'An import takes 1 to 20 snippets.', $this->export_of( 21 ) ),
+			array( 'An import takes 1 to 20 snippets.', '{"plugin":"performant-header-footer-code","format":1,"snippets":[]}' ),
+			array( $not_ours, '{"plugin":"x"}' ),
+			array( $not_ours, 'not json' ),
+			array( $not_ours, "\xEF\xBB\xBF" . $this->export_of( 1 ) ),
+			array( 'Paste the exported text first.', "  \n" ),
+			array( 'This text is over 1 MB. An export of 20 snippets is smaller.', str_repeat( 'a', 1000001 ) ),
+		);
+		foreach ( $cases as list( $message, $text ) ) {
+			$result = $this->run_import( $text );
+			$this->assertStringStartsWith( trim( $message ), $result['message'] );
+		}
+		$this->assertSame( 0, Snippets::count() );
+		$this->assertSame( 0, $this->history_rows() );
+	}
+
+	public function test_cap_refuses_the_whole_import(): void {
+		add_filter( 'perfhfc_max_snippets', static fn() => 10 );
+		$this->run_import( $this->export_of( 6 ) );
+		$result = $this->run_import( $this->export_of( 6 ) );
+		remove_all_filters( 'perfhfc_max_snippets' );
+		$this->assertStringStartsWith( '10 snippets is the limit.', $result['message'] );
+		$this->assertSame( 6, Snippets::count() );
+	}
+
+	public function test_a_failed_commit_stops_the_import(): void {
+		add_filter( 'query', 'perfhfc_lab_query' );
+		$GLOBALS['wpdb']->suppress_errors( true );
+		// Let two commits through, then fail the third history insert.
+		$count = 0;
+		add_filter(
+			'query',
+			static function ( $query ) use ( &$count ) {
+				if ( false !== strpos( $query, 'INSERT INTO `' . Snippets::table() . '`' ) && 3 === ++$count ) {
+					perfhfc_lab_fail_next_insert( 'history' );
+				}
+				return $query;
+			},
+			1
+		);
+		$result = $this->run_import( $this->export_of( 5 ) );
+		$GLOBALS['wpdb']->suppress_errors( false );
+		remove_all_filters( 'query' );
+		$this->assertStringStartsWith( 'Imported 2 of 5 snippets, then: ', $result['message'] );
+		$this->assertSame( 2, Snippets::count() );
+		$this->assertSame( 2, $this->history_rows() );
+	}
+
+	public function test_alerts_send_one_mail_each_without_code(): void {
+		update_option( 'perfhfc_settings', array( 'alerts' => true, 'alerts_to' => 'a@example.com' ) );
+		$mails = array();
+		add_filter(
+			'pre_wp_mail',
+			static function ( $pre, $atts ) use ( &$mails ) {
+				$mails[] = $atts;
+				return true;
+			},
+			10,
+			2
+		);
+		$this->run_import( $this->export_of( 3 ) );
+		remove_all_filters( 'pre_wp_mail' );
+		$this->assertCount( 3, $mails );
+		foreach ( $mails as $mail ) {
+			$this->assertStringNotContainsString( '<!-- s', $mail['message'] );
+		}
+	}
+
+	public function test_import_query_budget_and_no_http(): void {
+		$http = 0;
+		add_filter(
+			'pre_http_request',
+			static function () use ( &$http ) {
+				++$http;
+				return new \WP_Error( 'blocked' );
+			}
+		);
+		$before = get_num_queries();
+		$this->run_import( $this->export_of( 20 ) );
+		$this->assertLessThanOrEqual( 20 * 15 + 3, get_num_queries() - $before );
+		$this->assertSame( 0, $http );
+		$this->assertSame( 20, Snippets::count() );
+	}
+
+	public function test_viewer_gets_403_on_import(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$_REQUEST['_wpnonce']    = wp_create_nonce( 'perfhfc_import' );
+		$_POST['perfhfc_import'] = wp_slash( $this->export_of( 1 ) );
+		try {
+			TransferActions::import();
+			$this->fail( 'Expected wp_die.' );
+		} catch ( WPDieException $e ) {
+			$this->assertSame( 403, $e->getCode() );
+		}
+		$this->assertSame( 0, Snippets::count() );
+		$_POST = array();
+	}
+
+	public function test_import_form_is_for_editors_only(): void {
+		$this->assertStringContainsString( 'Check and import', TransferView::section() );
+		$this->assertStringContainsString( 'Paste an export here', TransferView::section() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertStringNotContainsString( 'Check and import', TransferView::section() );
 	}
 }

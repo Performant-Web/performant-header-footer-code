@@ -315,4 +315,22 @@ class ChangeServiceTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( 15, $wpdb->num_queries - $before );
 		$this->assertCount( 1, tests_retrieve_phpmailer_instance()->mock_sent );
 	}
+
+	public function test_import_source_is_stored(): void {
+		global $wpdb;
+		$values = array(
+			'title'       => 'T',
+			'code'        => '<!-- x -->',
+			'spot'        => 'head',
+			'rule'        => 'everywhere',
+			'rule_values' => '',
+			'audience'    => 'everyone',
+			'priority'    => 10,
+			'status'      => 'off',
+		);
+		ChangeService::commit( 'added', 0, $values, null, 'import' );
+		ChangeService::commit( 'added', 0, $values, null, 'cli' );
+		ChangeService::commit( 'added', 0, $values );
+		$this->assertSame( array( 'import', 'cli', 'screen' ), $wpdb->get_col( 'SELECT source FROM ' . History::table() . ' ORDER BY id' ) );
+	}
 }
