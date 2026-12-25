@@ -31,6 +31,7 @@ final class Actions {
 			add_action( 'admin_post_perfhfc_' . $action, array( self::class, $action ) );
 		}
 		add_action( 'admin_post_perfhfc_open', array( self::class, 'open' ) );
+		add_action( 'admin_post_perfhfc_new', array( self::class, 'new_for_post' ) );
 		add_action( 'admin_post_perfhfc_alerts', array( SettingsActions::class, 'alerts' ) );
 		add_action( 'admin_post_perfhfc_keep_data', array( SettingsActions::class, 'keep_data' ) );
 	}
@@ -125,6 +126,43 @@ final class Actions {
 			60
 		);
 		self::redirect( $args );
+	}
+
+	/**
+	 * "Add a snippet for this page" (F10, a GET from the post editor's box): open the editor filled for one post.
+	 * Stores nothing; Save in the editor is F1's save. The cap is left to the editor, which shows its message.
+	 */
+	public static function new_for_post(): void {
+		$post_id = isset( $_GET['post'] ) ? absint( $_GET['post'] ) : 0;
+		check_admin_referer( 'perfhfc_new_' . $post_id );
+		if ( ! Permissions::can_edit() ) {
+			wp_die( esc_html( "You can't change snippets on this site." ), '', array( 'response' => 403 ) );
+		}
+		$post = $post_id ? get_post( $post_id ) : null;
+		if ( ! $post || in_array( $post->post_status, array( 'trash', 'auto-draft' ), true ) ) {
+			self::stash( Screen::MESSAGES['no_post'], array() );
+			self::redirect( array() );
+			return;
+		}
+		if ( ! is_post_type_viewable( $post->post_type ) ) {
+			self::stash( Screen::MESSAGES['not_viewable'], array() );
+			self::redirect( array() );
+			return;
+		}
+		// The history shape Editor reads: rule_values holds the page list, revision 0 marks it as prefilled.
+		set_transient(
+			'perfhfc_form_' . get_current_user_id(),
+			array(
+				'values' => array(
+					'rule'        => 'only_ids',
+					'rule_values' => (string) $post_id,
+					'revision'    => 0,
+				),
+				'notice' => '',
+			),
+			60
+		);
+		self::redirect( array( 'view' => 'add' ) );
 	}
 
 	/**

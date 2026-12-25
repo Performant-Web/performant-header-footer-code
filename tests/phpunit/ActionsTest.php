@@ -8,6 +8,8 @@
 namespace Performant\HeaderFooterCode\Tests;
 
 use Performant\HeaderFooterCode\Admin\Actions;
+use Performant\HeaderFooterCode\Admin\Editor;
+use Performant\HeaderFooterCode\Admin\Screen;
 use Performant\HeaderFooterCode\ChangeService;
 use Performant\HeaderFooterCode\History;
 use Performant\HeaderFooterCode\Lifecycle;
@@ -55,6 +57,7 @@ class ActionsTest extends WP_UnitTestCase {
 		remove_all_filters( 'perfhfc_capability' );
 		remove_all_filters( 'perfhfc_max_snippets' );
 		$_POST = array();
+		$_GET  = array();
 		$this->wipe();
 		parent::tear_down();
 	}
@@ -272,5 +275,95 @@ class ActionsTest extends WP_UnitTestCase {
 		Lifecycle::uninstall();
 		global $wpdb;
 		$this->assertSame( '0', (string) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE '%perfhfc\\_form\\_%'" ) );
+	}
+
+	/**
+	 * Run perfhfc_new (a GET from the post editor's box, F10). Returns 'redirect', or 'die:<code>'.
+	 *
+	 * @param int         $post_id Post ID.
+	 * @param string|null $nonce   Nonce override; null makes a valid one.
+	 */
+	private function new_for_post( int $post_id, ?string $nonce = null ): string {
+		$_GET           = array(
+			'action'   => 'perfhfc_new',
+			'post'     => $post_id,
+			'_wpnonce' => $nonce ?? wp_create_nonce( 'perfhfc_new_' . $post_id ),
+		);
+		$_REQUEST       = $_GET;
+		$this->location = '';
+		try {
+			do_action( 'admin_post_perfhfc_new' );
+		} catch ( \RuntimeException $e ) {
+			return 'redirect';
+		} catch ( WPDieException $e ) {
+			return 'die:' . explode( ':', $e->getMessage() )[0];
+		}
+		return 'none';
+	}
+
+	private function editor_html(): string {
+		ob_start();
+		Editor::render( 0 );
+		return (string) ob_get_clean();
+	}
+
+	public function test_new_opens_the_editor_filled_for_the_page() {
+		$page = self::factory()->post->create( array( 'post_type' => 'page', 'post_status' => 'publish' ) );
+		$this->assertSame( 'redirect', $this->new_for_post( $page ) );
+		$this->assertSame( 'add', $this->query_arg( 'view' ) );
+		$form = get_transient( 'perfhfc_form_' . get_current_user_id() );
+		$this->assertSame( 'only_ids', $form['values']['rule'] );
+		$this->assertSame( (string) $page, $form['values']['rule_values'] );
+		$this->assertSame( 0, $form['values']['revision'] );
+		$html = $this->editor_html();
+		$this->assertMatchesRegularExpression( '/value="only_ids" checked=[\'"]checked[\'"]/', $html );
+		$this->assertStringContainsString( 'name="ids" value="' . $page . '"', $html );
+		$this->assertStringContainsString( 'name="revision" value="0"', $html );
+		$this->assertStringContainsString( esc_html( Screen::TRUST ), $html );
+		$this->assertSame( 0, Snippets::count() );
+		$this->assertSame( 0, $this->entries() );
+	}
+
+	public function test_new_refuses_a_user_who_cannot_edit_with_403() {
+		$page = self::factory()->post->create( array( 'post_type' => 'page', 'post_status' => 'publish' ) );
+		foreach ( array( 'subscriber', 'editor' ) as $role ) {
+			$this->as( $role );
+			$this->assertSame( 'die:403', $this->new_for_post( $page ), $role );
+		}
+		$this->assertFalse( get_transient( 'perfhfc_form_' . get_current_user_id() ) );
+	}
+
+	public function test_new_with_a_bad_nonce_dies() {
+		$page = self::factory()->post->create( array( 'post_type' => 'page', 'post_status' => 'publish' ) );
+		$this->assertStringStartsWith( 'die:', $this->new_for_post( $page, 'bogus' ) );
+		$this->assertSame( 0, Snippets::count() );
+	}
+
+	public function test_new_for_a_missing_or_gone_post_says_so_on_the_list() {
+		$trashed = self::factory()->post->create( array( 'post_type' => 'page', 'post_status' => 'trash' ) );
+		$draft   = self::factory()->post->create( array( 'post_type' => 'page', 'post_status' => 'auto-draft' ) );
+		foreach ( array( 99999, $trashed, $draft ) as $post_id ) {
+			$this->assertSame( 'redirect', $this->new_for_post( $post_id ), (string) $post_id );
+			$this->assertNull( $this->query_arg( 'view' ) );
+			$this->assertSame( 'This post no longer exists.', get_transient( 'perfhfc_form_' . get_current_user_id() )['message'] );
+		}
+	}
+
+	public function test_new_for_a_post_type_not_shown_on_the_site_is_refused() {
+		register_post_type( 'perfhfc_hidden', array( 'public' => false, 'publicly_queryable' => false, 'show_ui' => true ) );
+		$post = self::factory()->post->create( array( 'post_type' => 'perfhfc_hidden', 'post_status' => 'publish' ) );
+		$this->assertSame( 'redirect', $this->new_for_post( $post ) );
+		$this->assertNull( $this->query_arg( 'view' ) );
+		$this->assertSame( "This post type isn't shown on the site, so snippets can't be added for it.", get_transient( 'perfhfc_form_' . get_current_user_id() )['message'] );
+		unregister_post_type( 'perfhfc_hidden' );
+	}
+
+	public function test_new_at_the_cap_shows_the_cap_message_in_the_editor() {
+		add_filter( 'perfhfc_max_snippets', static fn() => 1 );
+		$this->add_snippet();
+		$page = self::factory()->post->create( array( 'post_type' => 'page', 'post_status' => 'publish' ) );
+		$this->assertSame( 'redirect', $this->new_for_post( $page ) );
+		$this->assertStringContainsString( '1 snippets is the limit.', $this->editor_html() );
+		$this->assertSame( 1, Snippets::count() );
 	}
 }

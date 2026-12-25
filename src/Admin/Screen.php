@@ -31,18 +31,20 @@ final class Screen {
 	);
 
 	const MESSAGES = array(
-		'saved'       => 'Snippet saved.',
-		'unchanged'   => 'No changes to save.',
-		'on'          => 'Snippet turned on.',
-		'off'         => 'Snippet turned off.',
-		'already_on'  => 'This snippet is already on.',
-		'already_off' => 'This snippet is already off.',
-		'deleted'     => 'Snippet deleted.',
-		'gone'        => 'This snippet no longer exists.',
-		'alerts_on'   => 'Change alerts are on.',
-		'alerts_off'  => 'Change alerts are off.',
-		'alerts_to'   => 'Alert address saved.',
-		'keep_data'   => 'Saved.',
+		'saved'        => 'Snippet saved.',
+		'unchanged'    => 'No changes to save.',
+		'on'           => 'Snippet turned on.',
+		'off'          => 'Snippet turned off.',
+		'already_on'   => 'This snippet is already on.',
+		'already_off'  => 'This snippet is already off.',
+		'deleted'      => 'Snippet deleted.',
+		'gone'         => 'This snippet no longer exists.',
+		'alerts_on'    => 'Change alerts are on.',
+		'alerts_off'   => 'Change alerts are off.',
+		'alerts_to'    => 'Alert address saved.',
+		'keep_data'    => 'Saved.',
+		'no_post'      => 'This post no longer exists.',
+		'not_viewable' => "This post type isn't shown on the site, so snippets can't be added for it.",
 	);
 
 	const TRUST = "Only add code from a source you trust. It runs in every visitor's browser on the pages you choose.";
