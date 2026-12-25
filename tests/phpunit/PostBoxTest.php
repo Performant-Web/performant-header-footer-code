@@ -7,6 +7,7 @@
 
 namespace Performant\HeaderFooterCode\Tests;
 
+use Performant\HeaderFooterCode\Admin\Actions;
 use Performant\HeaderFooterCode\Admin\PostBox;
 use Performant\HeaderFooterCode\ChangeService;
 use Performant\HeaderFooterCode\Lifecycle;
@@ -159,5 +160,67 @@ class PostBoxTest extends WP_UnitTestCase {
 		$this->assertFalse( wp_script_is( 'perfhfc-post-box' ) );
 		$this->assertSame( array(), array_filter( wp_scripts()->queue, static fn( $h ) => 0 === strpos( $h, 'perfhfc' ) ) );
 		$this->assertSame( array(), array_filter( wp_styles()->queue, static fn( $h ) => 0 === strpos( $h, 'perfhfc' ) ) );
+	}
+
+	/**
+	 * The list follows the spot order first (head, then body, then footer), so a footer snippet with the
+	 * higher priority must not come first (the box and the list share one order, SPEC F10).
+	 */
+	public function test_spot_order_then_priority_for_a_shared_page(): void {
+		$page = self::factory()->post->create_and_get( array( 'post_type' => 'page' ) );
+		foreach ( array( array( 'Footer one', 'footer', 10 ), array( 'Head one', 'head', 20 ) ) as $row ) {
+			ChangeService::commit( 'added', 0, array(
+				'title'       => $row[0],
+				'code'        => '<!-- x -->',
+				'spot'        => $row[1],
+				'rule'        => 'only_ids',
+				'rule_values' => (string) $page->ID,
+				'audience'    => 'everyone',
+				'priority'    => $row[2],
+				'status'      => 'on',
+			) );
+		}
+		$html = $this->box( $page );
+		$this->assertNotFalse( strpos( $html, 'Head one' ) );
+		$this->assertLessThan( strpos( $html, 'Footer one' ), strpos( $html, 'Head one' ) );
+	}
+
+	/**
+	 * Multisite: a site administrator who is not a super admin sees the snippet without a link or an add
+	 * button, and gets 403 from perfhfc_new for the page (SPEC F10 criterion 4).
+	 */
+	public function test_multisite_site_admin_who_is_not_super_gets_no_links_and_403(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only: run the multisite suite.' );
+		}
+		$page = self::factory()->post->create_and_get( array( 'post_type' => 'page' ) );
+		$this->snippet( (string) $page->ID );
+		$this->login( 'administrator', false );
+		$this->assertFalse( current_user_can( 'unfiltered_html' ) );
+		$html = $this->box( $page );
+		$this->assertStringContainsString( 'Mine', $html );
+		$this->assertStringNotContainsString( '</a></strong>', $html );
+		$this->assertStringNotContainsString( 'Add a snippet for this page', $html );
+		$this->assertStringContainsString( 'Only a user who may post unfiltered HTML can add or change snippets.', $html );
+
+		$_GET = array(
+			'action'   => 'perfhfc_new',
+			'post'     => $page->ID,
+			'_wpnonce' => wp_create_nonce( 'perfhfc_new_' . $page->ID ),
+		);
+		$_REQUEST = $_GET;
+		add_filter( 'wp_die_handler', static fn() => static function ( $message, $title = '', $args = array() ) {
+			throw new \RuntimeException( 'die:' . ( is_array( $args ) ? ( $args['response'] ?? 0 ) : 0 ) );
+		} );
+		try {
+			Actions::new_for_post();
+			$this->fail( 'perfhfc_new did not stop the user' );
+		} catch ( \RuntimeException $e ) {
+			$this->assertSame( 'die:403', $e->getMessage() );
+		} finally {
+			remove_all_filters( 'wp_die_handler' );
+			$_GET = array();
+			$_REQUEST = array();
+		}
 	}
 }
