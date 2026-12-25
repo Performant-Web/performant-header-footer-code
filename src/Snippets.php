@@ -107,6 +107,44 @@ final class Snippets {
 	}
 
 	/**
+	 * The snippets whose `only_ids` list holds this post's ID, in the list's order (F10). One query; it also
+	 * reads the total snippet count so the box can test the cap without a second query.
+	 *
+	 * @param int $post_id Post ID.
+	 * @param int $total   Set to the number of snippets in the table.
+	 * @return list<array{id: int, title: string, spot: string, status: string}>
+	 */
+	public static function for_post( int $post_id, int &$total = 0 ): array {
+		global $wpdb;
+		$rows  = self::quietly(
+			static fn() => $wpdb->get_results(
+				$wpdb->prepare(
+					'SELECT s.id, s.title, s.spot, s.status, c.total FROM (SELECT COUNT(*) AS total FROM ' . self::table() . ') c'
+					. ' LEFT JOIN ' . self::table() . " s ON s.rule = 'only_ids' AND FIND_IN_SET( %d, s.rule_values )"
+					. ' ORDER BY FIELD(s.spot, \'head\', \'body_open\', \'footer\'), s.priority, s.id',
+					$post_id
+				),
+				ARRAY_A
+			)
+		);
+		$rows  = is_array( $rows ) ? $rows : array();
+		$total = $rows ? (int) $rows[0]['total'] : 0;
+		$out   = array();
+		foreach ( $rows as $row ) {
+			if ( null === $row['id'] ) {
+				continue;
+			}
+			$out[] = array(
+				'id'     => (int) $row['id'],
+				'title'  => (string) $row['title'],
+				'spot'   => (string) $row['spot'],
+				'status' => (string) $row['status'],
+			);
+		}
+		return $out;
+	}
+
+	/**
 	 * The snippets that print: status `on`, the fields the printer needs, in print order. Full code, as stored.
 	 *
 	 * @return list<array<string, mixed>>
