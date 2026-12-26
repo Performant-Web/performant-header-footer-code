@@ -314,4 +314,47 @@ class TransferTest extends WP_UnitTestCase {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
 		$this->assertStringNotContainsString( 'Check and import', TransferView::section() );
 	}
+
+	private function run_fixture(): void {
+		ob_start();
+		require dirname( __DIR__ ) . '/fixtures/snippets.php';
+		ob_end_clean();
+	}
+
+	public function test_product_fixture_exports_seven_snippets_in_list_order(): void {
+		$this->run_fixture();
+		$titles  = array_column( Snippets::list(), 'title' );
+		$history = $this->history_rows();
+		$data    = json_decode( Transfer::export_payload()['json'], true );
+		$this->assertCount( 7, $data['snippets'] );
+		$this->assertSame( $titles, array_column( $data['snippets'], 'title' ) );
+		foreach ( $data['snippets'] as $snippet ) {
+			$this->assertSame( Transfer::KEYS, array_keys( $snippet ) );
+		}
+		$this->assertSame( $history, $this->history_rows() );
+	}
+
+	public function test_multisite_site_admin_sees_export_but_no_import_and_gets_403_on_import(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only: run the multisite suite.' );
+		}
+		$this->add();
+		$site_admin = $this->factory()->user->create( array( 'role' => 'administrator' ) );
+		$this->assertFalse( is_super_admin( $site_admin ) );
+		wp_set_current_user( $site_admin );
+		$html = TransferView::section();
+		$this->assertStringContainsString( '>Export</button>', $html );
+		$this->assertStringNotContainsString( 'Check and import', $html );
+
+		$_REQUEST['_wpnonce']    = wp_create_nonce( 'perfhfc_import' );
+		$_POST['perfhfc_import'] = wp_slash( $this->export_of( 1 ) );
+		try {
+			TransferActions::import();
+			$this->fail( 'Expected wp_die.' );
+		} catch ( WPDieException $e ) {
+			$this->assertSame( 403, $e->getCode() );
+		}
+		$this->assertSame( 1, Snippets::count() );
+		$_POST = array();
+	}
 }

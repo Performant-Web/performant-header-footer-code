@@ -25,6 +25,9 @@ test.describe( 'Export and import (F11)', () => {
 		const rows = await page.locator( 'table.widefat tbody tr' ).count();
 		const [ download ] = await Promise.all( [ page.waitForEvent( 'download' ), page.getByRole( 'button', { name: 'Export', exact: true } ).click() ] );
 		const text = readFileSync( ( await download.path() ) as string, 'utf8' );
+		expect( download.suggestedFilename() ).toMatch( /^performant-hfc-snippets-\d{4}-\d{2}-\d{2}\.json$/ );
+		expect( JSON.parse( text ).plugin ).toBe( 'performant-header-footer-code' );
+		expect( JSON.parse( text ).format ).toBe( 1 );
 		expect( JSON.parse( text ).snippets ).toHaveLength( rows );
 
 		clearSnippets();
