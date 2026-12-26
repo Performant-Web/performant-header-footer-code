@@ -6,6 +6,8 @@ import { lab, labPhp } from './utils/lab';
 
 // SPEC §12 stored-code.spec: strings that would run script or break out of a field, written straight into
 // every field our screens read, run nothing when each screen opens and show as text (STANDARDS §3.2).
+// Self-check (#114): with esc_textarea() removed from the code field in src/Admin/Editor.php:170, 'the editor of the tampered snippet' fails on its toHaveValue assertion.
+// Self-check (#114): with esc_html() removed from the title in src/Admin/ListView.php:111, 'the Snippets list' fails on its shown() assertion.
 const SCREEN = OUR_SCREEN as string;
 const A = '</textarea><script>window.pwned=1</script>';
 const B = '"><img src=x onerror=window.pwned=1>';
