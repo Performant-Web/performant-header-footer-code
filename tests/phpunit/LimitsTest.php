@@ -1,6 +1,6 @@
 <?php
 /**
- * SPEC §12 "Must never 8": every limit holds at full size, in one place.
+ * SPEC §12 "Must never 8": every limit holds at full size, in one place (history is in HistoryLimitsTest).
  *
  * @package Performant\HeaderFooterCode
  */
@@ -10,7 +10,6 @@ namespace Performant\HeaderFooterCode\Tests;
 use Performant\HeaderFooterCode\Admin\Actions;
 use Performant\HeaderFooterCode\CodeCheck;
 use Performant\HeaderFooterCode\History;
-use Performant\HeaderFooterCode\Jobs\CleanupJob;
 use Performant\HeaderFooterCode\Lifecycle;
 use Performant\HeaderFooterCode\Rules;
 use Performant\HeaderFooterCode\Snippets;
@@ -22,7 +21,7 @@ use WP_UnitTestCase;
 // phpcs:disable WordPress.Security.NonceVerification, WordPress.NamingConventions.PrefixAllGlobals
 
 /**
- * Must never 8 (SPEC §12): the snippet cap, the code size, the history caps and Rules at scale.
+ * Must never 8 (SPEC §12): the snippet cap, the code size and Rules at scale.
  */
 class LimitsTest extends WP_UnitTestCase {
 
@@ -209,63 +208,6 @@ class LimitsTest extends WP_UnitTestCase {
 		$this->assertTrue( $row['too_big'] );
 		$this->assertSame( Snippets::SHOW_LIMIT, strlen( $row['code'] ) );
 		$this->assertSame( 40 * 1024, Snippets::list()[0]['code_bytes'] );
-	}
-
-	/**
-	 * Insert history rows, all created the same number of days ago.
-	 *
-	 * @param int $count    The number of rows.
-	 * @param int $days_ago How many days back they are dated.
-	 */
-	private function add_history( int $count, int $days_ago ): void {
-		global $wpdb;
-		$at = gmdate( 'Y-m-d H:i:s', time() - $days_ago * DAY_IN_SECONDS );
-		$wpdb->query( 'INSERT INTO ' . History::table() . " (action, created_at) VALUES ('edit', '$at')" . str_repeat( ", ('edit', '$at')", $count - 1 ) );
-	}
-
-	public function test_history_cap_1000_and_age_365_after_one_run() {
-		global $wpdb;
-		$this->add_history( 10, 400 );
-		$this->add_history( 1090, 0 );
-		CleanupJob::run( 0.0 );
-
-		$this->assertSame( 1000, (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . History::table() ) );
-		$this->assertSame( 0, (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . History::table() . " WHERE created_at < '" . gmdate( 'Y-m-d H:i:s', time() - 365 * DAY_IN_SECONDS ) . "'" ) );
-	}
-
-	public function test_history_run_issues_at_most_two_limited_deletes() {
-		$this->add_history( 500, 400 );
-		$this->add_history( 1100, 0 );
-		$deletes = array();
-		$spy     = static function ( $sql ) use ( &$deletes ) {
-			if ( 0 === strpos( $sql, 'DELETE' ) && false !== strpos( $sql, History::table() ) ) {
-				$deletes[] = $sql;
-			}
-			return $sql;
-		};
-		add_filter( 'query', $spy );
-		CleanupJob::run( 0.0 );
-		remove_filter( 'query', $spy );
-
-		$this->assertCount( 2, $deletes );
-		foreach ( $deletes as $sql ) {
-			$this->assertStringContainsString( 'LIMIT 5000', $sql );
-		}
-	}
-
-	public function test_history_filters_clamp_to_their_ranges() {
-		add_filter( 'perfhfc_history_max_rows', static fn() => 1 );
-		$this->assertSame( 100, CleanupJob::max_rows() );
-		remove_all_filters( 'perfhfc_history_max_rows' );
-		add_filter( 'perfhfc_history_max_rows', static fn() => 999999 );
-		$this->assertSame( 10000, CleanupJob::max_rows() );
-		remove_all_filters( 'perfhfc_history_max_rows' );
-
-		add_filter( 'perfhfc_history_days', static fn() => 1 );
-		$this->assertSame( 30, CleanupJob::days() );
-		remove_all_filters( 'perfhfc_history_days' );
-		add_filter( 'perfhfc_history_days', static fn() => 99999 );
-		$this->assertSame( 3650, CleanupJob::days() );
 	}
 
 	/**
