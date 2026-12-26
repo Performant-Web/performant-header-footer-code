@@ -1,5 +1,5 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { OUR_SCREEN, setPluginStatus } from './utils/main-flow';
 import { testsCli } from './utils/debug-log';
 import { lab, labPhp } from './utils/lab';
@@ -10,6 +10,8 @@ const SCREEN = OUR_SCREEN as string;
 const A = '</textarea><script>window.pwned=1</script>';
 const B = '"><img src=x onerror=window.pwned=1>';
 // spot, rule and audience columns hold 10, 12 and 10 characters: these are the longest payloads that fit.
+// Not exercised for those three columns: the full SPEC §12 strings A and B (the script tag, the onerror image); only
+// a quote/tag break-out ("><b>x</b>, "><i>x</i>) and a closing </textarea> are tried there.
 const SPOT = '"><b>x</b>';
 const RULE = '</textarea>';
 const AUDIENCE = '"><i>x</i>';
@@ -17,12 +19,16 @@ const AUDIENCE = '"><i>x</i>';
 let snippetId = 0;
 let entryId = 0;
 
-/** The payload is printed as text and ran nothing. */
-async function expectInert( page: Page, text?: string ): Promise< void > {
+/** Wait for the screen's own content (a sign the field was read), then check nothing ran. */
+async function expectInert( page: Page, ready: Locator ): Promise< void > {
+	await expect( ready ).toBeVisible();
+	await page.waitForLoadState( 'load' );
 	expect( await page.evaluate( () => ( window as any ).pwned ) ).toBeUndefined();
-	if ( text ) {
-		await expect( page.getByText( text ).first() ).toBeVisible();
-	}
+}
+
+/** The payload shows as text on the screen. */
+function shown( page: Page, text: string ): Locator {
+	return page.getByText( text, { exact: false } ).first();
 }
 
 test.describe( 'Stored code stays text on every screen (§12)', () => {
@@ -68,48 +74,51 @@ wp_cache_delete( 'on', 'perfhfc' );
 
 	test( 'the Snippets list', async ( { page } ) => {
 		await page.goto( SCREEN );
-		await expectInert( page, '"><img src=x onerror=window.pwned=1>' );
+		await expectInert( page, shown( page, B ) );
 	} );
 
 	test( 'the editor of the tampered snippet', async ( { page } ) => {
 		await page.goto( `${ SCREEN }&view=edit&id=${ snippetId }` );
-		await expectInert( page );
 		await expect( page.locator( '#perfhfc-title' ) ).toHaveValue( B );
 		await expect( page.locator( '#perfhfc-code' ) ).toHaveValue( A );
+		await expectInert( page, page.locator( '#perfhfc-title' ) );
 	} );
 
 	test( 'the History tab', async ( { page } ) => {
 		await page.goto( `${ SCREEN }&tab=history` );
-		await expectInert( page, '</textarea><script>window.pwned=1</script>' );
+		await expectInert( page, shown( page, A ) );
 	} );
 
 	test( 'Show the code', async ( { page } ) => {
 		await page.goto( `${ SCREEN }&tab=history&entry=${ entryId }` );
-		await expectInert( page, '</textarea><script>window.pwned=1</script>' );
+		await expectInert( page, shown( page, A ) );
 	} );
 
 	test( 'Open in the editor', async ( { page } ) => {
 		await page.goto( `${ SCREEN }&tab=history` );
-		await page.getByRole( 'link', { name: 'Open in the editor' } ).first().click();
-		await expectInert( page );
+		await page.locator( `a[href*="action=perfhfc_open"][href*="entry=${ entryId }&"], a[href*="action=perfhfc_open"][href$="entry=${ entryId }"]` ).first().click();
 		await expect( page.locator( '#perfhfc-code' ) ).toHaveValue( /pwned=1/ );
+		await expectInert( page, page.locator( '#perfhfc-title' ) );
 	} );
 
 	test( 'the Alerts section', async ( { page } ) => {
 		await page.goto( SCREEN );
-		await expectInert( page );
 		await expect( page.locator( '#perfhfc-alerts-to' ) ).toHaveValue( A );
+		await expectInert( page, page.getByText( "The last change alert could not be sent" ).first() );
 	} );
 
 	test( 'Copy diagnostics', async ( { page } ) => {
 		await page.goto( SCREEN );
-		await expectInert( page );
 		await expect( page.locator( '#perfhfc-diagnostics' ) ).toContainText( 'Snippets by page rule: ' + RULE );
+		await expect( page.locator( '#perfhfc-diagnostics' ) ).toContainText( ', failed, ' ); // the tampered event-log line, tags stripped
+		await expectInert( page, page.locator( '#perfhfc-diagnostics' ) );
 	} );
 
 	test( 'Site Health → Info', async ( { page } ) => {
 		await page.goto( '/wp-admin/site-health.php?tab=debug' );
-		await expectInert( page );
+		await page.getByRole( 'button', { name: /Performant Header Footer Code/ } ).click();
+		await expect( page.getByRole( 'row', { name: /Status header/ } ) ).toBeVisible();
+		await expectInert( page, page.getByRole( 'row', { name: /Status header/ } ) );
 	} );
 } );
 
@@ -181,23 +190,24 @@ wp_cache_delete( 'on', 'perfhfc' );
 
 	test( 'each tampered rule value runs nothing in the list or its editor', async ( { page } ) => {
 		await page.goto( SCREEN );
-		await expectInert( page );
+		await expectInert( page, page.locator( '#perfhfc-diagnostics' ) );
 		for ( const id of Object.values( ids.tampered ) ) {
 			await page.goto( `${ SCREEN }&view=edit&id=${ id }` );
-			await expectInert( page );
+			await expect( page.locator( '#perfhfc-code' ) ).toHaveValue( '<!-- v02-stored -->' );
+			await expectInert( page, page.locator( '#perfhfc-title' ) );
 		}
 	} );
 
 	test( 'a term named with </script> and a taxonomy labelled with the payload show as text', async ( { page } ) => {
 		await page.goto( `${ SCREEN }&view=edit&id=${ ids.terms }` );
-		await expectInert( page, A );
-		await expectInert( page, B );
+		await expectInert( page, shown( page, A ) );
+		await expectInert( page, shown( page, B ) );
 	} );
 
 	test( 'the post editor box shows a page titled with the payload as text', async ( { page } ) => {
 		await page.goto( `/wp-admin/post.php?post=${ ids.page }&action=edit` );
-		await expectInert( page );
 		await expect( page.locator( '#perfhfc-post-box' ) ).toContainText( B );
+		await expectInert( page, page.locator( '#perfhfc-post-box' ) );
 	} );
 
 	test( 'the import text area holds the payload as text after a refusal', async ( { page } ) => {
@@ -206,6 +216,6 @@ wp_cache_delete( 'on', 'perfhfc' );
 		await page.getByRole( 'button', { name: 'Check and import' } ).click();
 		await expect( page.locator( '[data-perfhfc-notice]', { hasText: "This isn't an export from this plugin." } ) ).toBeVisible();
 		await expect( page.getByLabel( 'Paste an export here' ) ).toHaveValue( A );
-		await expectInert( page );
+		await expectInert( page, page.getByLabel( 'Paste an export here' ) );
 	} );
 } );
