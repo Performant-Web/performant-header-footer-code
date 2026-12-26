@@ -1,6 +1,7 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import type { Page } from '@playwright/test';
 import { OUR_SCREEN, setPluginStatus } from './utils/main-flow';
+import { testsCli } from './utils/debug-log';
 import { lab, labPhp } from './utils/lab';
 
 // SPEC §12 stored-code.spec: strings that would run script or break out of a field, written straight into
@@ -108,6 +109,103 @@ wp_cache_delete( 'on', 'perfhfc' );
 
 	test( 'Site Health → Info', async ( { page } ) => {
 		await page.goto( '/wp-admin/site-health.php?tab=debug' );
+		await expectInert( page );
+	} );
+} );
+
+// SPEC §12 v0.2 edge cases: the new rule values, a term named with </script>, a custom taxonomy labelled with
+// the attribute payload, a page titled with it in the post editor box, and the import text area.
+test.describe( 'Stored code stays text on the v0.2 inputs (§12)', () => {
+	const ids: { tampered: Record< string, number >; terms: number; box: number; page: number } = { tampered: {}, terms: 0, box: 0, page: 0 };
+
+	test.beforeAll( async ( { requestUtils } ) => {
+		await setPluginStatus( requestUtils, 'active' );
+		lab( 'on' );
+		const out = labPhp( `
+$a = ${ JSON.stringify( A ) }; $b = ${ JSON.stringify( B ) };
+global $wpdb;
+$wpdb->query( "DELETE FROM " . Performant\\HeaderFooterCode\\Snippets::table() );
+$wpdb->query( "DELETE FROM " . Performant\\HeaderFooterCode\\History::table() );
+$tax = array( 'public' => true, 'show_ui' => true, 'label' => $b );
+file_put_contents( WP_CONTENT_DIR . '/mu-plugins/perfhfc-v02-taxonomy.php', "<?php\\nadd_action( 'init', function () { register_taxonomy( 'perfhfc_v02_tax', 'post', " . var_export( $tax, true ) . " ); } );\\n" );
+register_taxonomy( 'perfhfc_v02_tax', 'post', $tax );
+foreach ( array( 'category', 'perfhfc_v02_tax' ) as $t ) {
+	foreach ( array( 'tampered-term', 'plain' ) as $slug ) { $o = get_term_by( 'slug', $slug, $t ); if ( $o ) { wp_delete_term( $o->term_id, $t ); } }
+}
+$old = get_page_by_path( 'perfhfc-stored-box' );
+if ( $old ) { wp_delete_post( $old->ID, true ); }
+// wp_insert_term() and wp_insert_post() refuse or strip tags, so the payloads are written to the rows directly (as the v0.1 tampers do).
+$cat   = (int) wp_insert_term( 'Tampered term', 'category' )['term_id'];
+$wpdb->update( $wpdb->terms, array( 'name' => $a ), array( 'term_id' => $cat ) );
+clean_term_cache( $cat, 'category' );
+$plain = (int) wp_insert_term( 'Plain', 'perfhfc_v02_tax' )['term_id'];
+$page  = (int) wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Box page', 'post_name' => 'perfhfc-stored-box', 'post_content' => 'Box page.' ) );
+$wpdb->update( $wpdb->posts, array( 'post_title' => $b ), array( 'ID' => $page ) );
+clean_post_cache( $page );
+$add = function ( $title, $rule, $values ) {
+	$r = Performant\\HeaderFooterCode\\ChangeService::commit( 'added', 0, array( 'title' => $title, 'code' => '<!-- v02-stored -->', 'spot' => 'footer', 'rule' => $rule, 'rule_values' => $values, 'audience' => 'everyone', 'priority' => 10, 'status' => 'on' ) );
+	return (int) $r['id'];
+};
+$tampered = array();
+foreach ( array( 'terms' => 'category:' . $cat, 'archives' => 'author,date', 'latest' => '2', 'urls' => '/shop' ) as $rule => $values ) {
+	$id = $add( 'Tampered ' . $rule, $rule, $values );
+	perfhfc_lab_tamper( 'snippets', $id, 'rule_values', $a );
+	$tampered[ $rule ] = $id;
+}
+$terms = $add( 'Terms by name', 'terms', 'category:' . $cat . ',perfhfc_v02_tax:' . $plain );
+$box   = $add( $b, 'only_ids', (string) $page );
+wp_cache_flush();
+echo "\\nIDS:" . wp_json_encode( array( 'tampered' => $tampered, 'terms' => $terms, 'box' => $box, 'page' => $page ) );
+` );
+		Object.assign( ids, JSON.parse( out.split( 'IDS:' ).pop() as string ) );
+	} );
+
+	test.afterAll( () => {
+		testsCli( 'rm -f wp-content/mu-plugins/perfhfc-v02-taxonomy.php' );
+		labPhp( `
+global $wpdb;
+register_taxonomy( 'perfhfc_v02_tax', 'post', array( 'public' => true, 'show_ui' => true ) );
+foreach ( array( 'category', 'perfhfc_v02_tax' ) as $t ) {
+	foreach ( array( 'tampered-term', 'plain' ) as $slug ) { $o = get_term_by( 'slug', $slug, $t ); if ( $o ) { wp_delete_term( $o->term_id, $t ); } }
+}
+$p = get_page_by_path( 'perfhfc-stored-box' );
+if ( $p ) { wp_delete_post( $p->ID, true ); }
+$wpdb->query( "DELETE FROM " . Performant\\HeaderFooterCode\\Snippets::table() );
+$wpdb->query( "DELETE FROM " . Performant\\HeaderFooterCode\\History::table() );
+Performant\\HeaderFooterCode\\Snippets::recount_front();
+wp_cache_delete( 'on', 'perfhfc' );
+` );
+		testsCli( 'rm -f wp-content/mu-plugins/perfhfc-v02-taxonomy.php' );
+		lab( 'off' );
+	} );
+
+	test( 'each tampered rule value runs nothing in the list or its editor', async ( { page } ) => {
+		await page.goto( SCREEN );
+		await expectInert( page );
+		for ( const id of Object.values( ids.tampered ) ) {
+			await page.goto( `${ SCREEN }&view=edit&id=${ id }` );
+			await expectInert( page );
+		}
+	} );
+
+	test( 'a term named with </script> and a taxonomy labelled with the payload show as text', async ( { page } ) => {
+		await page.goto( `${ SCREEN }&view=edit&id=${ ids.terms }` );
+		await expectInert( page, A );
+		await expectInert( page, B );
+	} );
+
+	test( 'the post editor box shows a page titled with the payload as text', async ( { page } ) => {
+		await page.goto( `/wp-admin/post.php?post=${ ids.page }&action=edit` );
+		await expectInert( page );
+		await expect( page.locator( '#perfhfc-post-box' ) ).toContainText( B );
+	} );
+
+	test( 'the import text area holds the payload as text after a refusal', async ( { page } ) => {
+		await page.goto( SCREEN );
+		await page.getByLabel( 'Paste an export here' ).fill( A );
+		await page.getByRole( 'button', { name: 'Check and import' } ).click();
+		await expect( page.locator( '[data-perfhfc-notice]', { hasText: "This isn't an export from this plugin." } ) ).toBeVisible();
+		await expect( page.getByLabel( 'Paste an export here' ) ).toHaveValue( A );
 		await expectInert( page );
 	} );
 } );
