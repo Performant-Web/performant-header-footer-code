@@ -71,7 +71,6 @@ SPEC §12 names these, and no file with that name exists:
 - `tests/e2e/permissions.spec.ts`
 - `tests/e2e/screen.spec.ts`
 - `tests/e2e/a11y.spec.ts`
-- `tests/phpunit/LimitsTest.php`
 - `tests/phpunit/HistoryTest.php` covers only two methods of the history behaviour SPEC §12 assigns to it.
 
 The behaviour they cover is partly proved by other tests (above): the caps by `SnippetsTest` and `CleanupJobTest`, escaping by `ScreenTest::test_stored_values_are_escaped`, permissions by `PermissionsTest` and `security.spec.ts`. The browser test that puts a `</textarea><script>` string into every stored field, and the accessibility check, have no test at all. Not opened as an issue: I did not check the roadmap for whether they are planned.
