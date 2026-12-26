@@ -7,6 +7,7 @@
 
 namespace Performant\HeaderFooterCode\Tests;
 
+use Performant\HeaderFooterCode\Admin\Actions;
 use Performant\HeaderFooterCode\CodeCheck;
 use Performant\HeaderFooterCode\History;
 use Performant\HeaderFooterCode\Jobs\CleanupJob;
@@ -18,6 +19,7 @@ use WP_UnitTestCase;
 
 // phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
 // phpcs:disable WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound, WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
+// phpcs:disable WordPress.Security.NonceVerification, WordPress.NamingConventions.PrefixAllGlobals
 
 /**
  * Must never 8 (SPEC §12): the snippet cap, the code size, the history caps and Rules at scale.
@@ -99,10 +101,69 @@ class LimitsTest extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * Post a new snippet (id 0) through the admin-post save handler, as an administrator.
+	 *
+	 * @return string The redirect location the handler tried.
+	 */
+	private function submit_new(): string {
+		$user = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		if ( is_multisite() ) {
+			grant_super_admin( $user );
+		}
+		wp_set_current_user( $user );
+		Actions::register();
+		$location = '';
+		add_filter(
+			'wp_redirect',
+			static function ( $to ) use ( &$location ) {
+				$location = (string) $to;
+				throw new \RuntimeException( 'redirected' );
+			}
+		);
+		$_POST    = wp_slash(
+			array(
+				'action'   => 'perfhfc_save',
+				'id'       => 0,
+				'_wpnonce' => wp_create_nonce( 'perfhfc_save_0' ),
+				'title'    => 'Over the cap',
+				'code'     => '<!-- over -->',
+				'spot'     => 'head',
+				'rule'     => 'everywhere',
+				'audience' => 'everyone',
+				'priority' => '10',
+				'status'   => 'on',
+				'revision' => '0',
+			)
+		);
+		$_REQUEST = $_POST;
+		try {
+			do_action( 'admin_post_perfhfc_save' );
+		} catch ( \RuntimeException $e ) {
+			return $location;
+		} finally {
+			$_POST    = array();
+			$_REQUEST = array();
+			remove_all_filters( 'wp_redirect' );
+		}
+		return '';
+	}
+
 	public function test_snippet_cap_at_100_refuses_new_saves_and_imports() {
 		$this->add_snippets( 100 );
 		$this->assertSame( 100, Snippets::count() );
 		$this->assertTrue( Snippets::at_cap() );
+
+		$location = $this->submit_new();
+		parse_str( (string) wp_parse_url( $location, PHP_URL_QUERY ), $args );
+		$this->assertSame( 'add', $args['view'] ?? null );
+		$stash = get_transient( 'perfhfc_form_' . get_current_user_id() );
+		$this->assertIsArray( $stash );
+		$this->assertSame(
+			'100 snippets is the limit. Delete a snippet, or raise it with the perfhfc_max_snippets filter.',
+			$stash['message']
+		);
+		$this->assertSame( 100, Snippets::count() );
 
 		$import = Transfer::check_import( $this->export_text() );
 		$this->assertFalse( $import['ok'] );
