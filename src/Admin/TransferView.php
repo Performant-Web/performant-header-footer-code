@@ -9,7 +9,6 @@ namespace Performant\HeaderFooterCode\Admin;
 
 use Performant\HeaderFooterCode\Permissions;
 use Performant\HeaderFooterCode\Snippets;
-use Performant\HeaderFooterCode\Transfer;
 
 /**
  * One job: render the section.
@@ -28,7 +27,7 @@ final class TransferView {
 		if ( ! $rows ) {
 			return $out . '<p>No snippets to export.</p>' . self::import_form();
 		}
-		$skipped = Transfer::export_payload( $rows )['skipped'];
+		$skipped = count( array_filter( $rows, static fn( $row ) => ! empty( $row['too_big'] ) ) );
 		$out    .= '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">'
 			. '<input type="hidden" name="action" value="perfhfc_export">'
 			. wp_nonce_field( 'perfhfc_export', '_wpnonce', true, false )

@@ -207,6 +207,22 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Add snippet', $html );
 	}
 
+	public function test_all_on_and_off_views_list_the_right_rows() {
+		$this->as_admin();
+		$this->row( array( 'title' => 'Live one', 'status' => 'on' ) );
+		$this->row( array( 'title' => 'Parked one', 'status' => 'off' ) );
+		$all = $this->render();
+		$on  = $this->render( array( 'status' => 'on' ) );
+		$off = $this->render( array( 'status' => 'off' ) );
+		$this->assertSame( 2, substr_count( $all, '<tr><td>' ) );
+		$this->assertSame( 1, substr_count( $on, '<tr><td>' ) );
+		$this->assertStringContainsString( 'Live one', $on );
+		$this->assertStringNotContainsString( 'Parked one', $on );
+		$this->assertSame( 1, substr_count( $off, '<tr><td>' ) );
+		$this->assertStringContainsString( 'Parked one', $off );
+		$this->assertStringNotContainsString( 'Live one', $off );
+	}
+
 	public function test_subscriber_gets_403() {
 		wp_set_current_user( $this->factory()->user->create( array( 'role' => 'subscriber' ) ) );
 		$this->expectException( WPDieException::class );
