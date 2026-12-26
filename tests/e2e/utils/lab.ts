@@ -71,3 +71,8 @@ export function addOnlyIdsSnippet( postId: number, title: string ): void {
 export function rulesFixture(): { ids: Record< string, number >; posts: Record< string, number >; terms: Record< string, number >; author: number } {
 	return JSON.parse( testsCli( `wp eval-file ${ PLUGIN }/tests/fixtures/rules.php --user=admin` ).trim().split( '\n' ).pop() as string );
 }
+
+/** Run PHP in the tests site as the administrator; the code travels base64-encoded, so payloads need no shell quoting. */
+export function labPhp( php: string ): string {
+	return testsCli( `wp eval 'eval( base64_decode( "${ Buffer.from( php ).toString( 'base64' ) }" ) );' --user=admin` );
+}
