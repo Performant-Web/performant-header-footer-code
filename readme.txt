@@ -161,6 +161,7 @@ The history keeps the user ID and login of whoever made each change, and the cha
 * Page rule: only these addresses, each exact or ending in `*`.
 * A "Header and footer code" box in the post editor lists and adds the snippets for that page.
 * Export every snippet as a file; import one by pasting it, every imported snippet off until you turn it on.
+* Accessibility: in the code field, Escape then Tab (or Shift+Tab) now moves to the next (or previous) field instead of staying put, and screen readers announce the field as "Code". Snippet titles in the list are larger click and tap targets.
 
 = 0.1.0 =
 * Readme: what the plugin does, the FAQ, and what it does not catch.

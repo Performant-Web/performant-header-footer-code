@@ -106,10 +106,11 @@ final class ListView {
 	 * @return string HTML.
 	 */
 	private static function title_cell( array $row, bool $can_edit ): string {
+		// The link is a 24px target (WCAG 2.5.8): the row's text line is shorter, and the buttons sit close below it.
 		$id    = (int) $row['id'];
 		$title = esc_html( (string) $row['title'] );
 		$out   = $can_edit && ! $row['too_big']
-			? '<strong><a href="' . esc_url( Screen::url( self::view_args( 'edit', $id ) ) ) . '">' . $title . '</a></strong>'
+			? '<strong><a href="' . esc_url( Screen::url( self::view_args( 'edit', $id ) ) ) . '" style="display:inline-block;min-height:24px;line-height:24px">' . $title . '</a></strong>'
 			: '<strong>' . $title . '</strong>';
 		if ( $row['too_big'] ) {
 			$kb   = (int) ceil( $row['code_bytes'] / 1024 );
