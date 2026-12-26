@@ -12,8 +12,21 @@ import { testsCli } from '../utils/debug-log';
 // own nonce for an action (`nonce_for`).
 const REST: string[] = [];
 const AJAX: string[] = [];
-const ADMIN_POST: string[] = [ 'admin_post_perfhfc_alerts', 'admin_post_perfhfc_delete', 'admin_post_perfhfc_keep_data', 'admin_post_perfhfc_off', 'admin_post_perfhfc_on', 'admin_post_perfhfc_open', 'admin_post_perfhfc_save' ];
-const ACTIONS = [ 'save', 'on', 'off', 'delete', 'alerts', 'keep_data' ];
+const ADMIN_POST: string[] = [ 'admin_post_perfhfc_alerts', 'admin_post_perfhfc_delete', 'admin_post_perfhfc_export', 'admin_post_perfhfc_import', 'admin_post_perfhfc_keep_data', 'admin_post_perfhfc_new', 'admin_post_perfhfc_off', 'admin_post_perfhfc_on', 'admin_post_perfhfc_open', 'admin_post_perfhfc_save' ];
+// Each action with the nonce action it checks: snippet actions end in the snippet ID (1; 0 for the settings
+// forms), export and import have none, and Open and New end in the history entry or post ID (0 when none is sent).
+const ACTIONS: Record<string, string> = {
+	save: 'perfhfc_save_1',
+	on: 'perfhfc_on_1',
+	off: 'perfhfc_off_1',
+	delete: 'perfhfc_delete_1',
+	alerts: 'perfhfc_alerts_0',
+	keep_data: 'perfhfc_keep_data_0',
+	export: 'perfhfc_export',
+	import: 'perfhfc_import',
+	open: 'perfhfc_open_0',
+	new: 'perfhfc_new_0',
+};
 
 type Probe = { ajax: string[]; admin_post: string[]; rest: string[]; nonce: string };
 
@@ -34,7 +47,7 @@ test.describe( 'Org pain suite: our entry points', () => {
 		} );
 
 		const anonymous = await browser.newContext( { storageState: { cookies: [], origins: [] } } );
-		for ( const action of ACTIONS ) {
+		for ( const action of Object.keys( ACTIONS ) ) {
 			const response = await anonymous.request.post( '/wp-admin/admin-post.php', form( action ) );
 			expect( response.status(), `anonymous ${ action }` ).toBe( 400 );
 		}
@@ -44,8 +57,8 @@ test.describe( 'Org pain suite: our entry points', () => {
 		await requestUtils.createUser( { username: login, email: `${ login }@example.test`, password: 'subscriber-pass', roles: [ 'subscriber' ] } );
 		const context = await browser.newContext( { storageState: { cookies: [], origins: [] } } );
 		await submitLoginForm( await context.newPage(), login, 'subscriber-pass' );
-		for ( const action of ACTIONS ) {
-			const probe = await context.request.get( `/wp-admin/admin-ajax.php?action=e2e_security_probe&nonce_for=perfhfc_${ action }_${ [ 'alerts', 'keep_data' ].includes( action ) ? 0 : 1 }` );
+		for ( const action of Object.keys( ACTIONS ) ) {
+			const probe = await context.request.get( `/wp-admin/admin-ajax.php?action=e2e_security_probe&nonce_for=${ ACTIONS[ action ] }` );
 			const { nonce } = ( await probe.json() ) as Probe;
 			const response = await context.request.post( '/wp-admin/admin-post.php', form( action, nonce ) );
 			expect( response.status(), `subscriber ${ action }` ).toBe( 403 );
@@ -53,7 +66,7 @@ test.describe( 'Org pain suite: our entry points', () => {
 		await context.close();
 		testsCli( `wp user delete ${ login } --yes` );
 
-		for ( const action of ACTIONS ) {
+		for ( const action of Object.keys( ACTIONS ) ) {
 			for ( const nonce of [ undefined, 'wrong' ] ) {
 				const response = await page.request.post( '/wp-admin/admin-post.php', form( action, nonce ) );
 				expect( response.status(), `administrator ${ action } with nonce ${ nonce }` ).toBe( 403 );
