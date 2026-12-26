@@ -30,6 +30,38 @@ final class Screen {
 		'footer'    => 'Before <code>&lt;/body&gt;</code>',
 	);
 
+	/*
+	 * Starts the code editor. In it, Tab indents; Escape then Tab (or Shift+Tab) leaves it, but only through
+	 * onTabNext and onTabPrevious, which wp.codeEditor leaves empty: without them the field is a keyboard trap
+	 * (WCAG 2.1.2, #100). They move the focus to the form control after or before the editor. The editable
+	 * area is also given the field's name and the trust line, which it doesn't get from the label (#100).
+	 */
+	const EDITOR_JS = 'jQuery( function () {
+	var settings = %s;
+	function leave( cm, next ) {
+		var wrap = cm.getWrapperElement(), form = wrap.closest( "form" ), found = null;
+		Array.prototype.forEach.call( form.querySelectorAll( "a[href], button, input, select, textarea" ), function ( el ) {
+			var after = wrap.compareDocumentPosition( el ) & Node.DOCUMENT_POSITION_FOLLOWING;
+			if ( el.disabled || el.type === "hidden" || el.tabIndex < 0 || el.offsetParent === null || wrap.contains( el ) ) {
+				return;
+			}
+			if ( next ? ( after && ! found ) : ! after ) {
+				found = el;
+			}
+		} );
+		if ( found ) {
+			found.focus();
+		}
+	}
+	settings.onTabNext = function ( cm ) { leave( cm, true ); };
+	settings.onTabPrevious = function ( cm ) { leave( cm, false ); };
+	var area = wp.codeEditor.initialize( "perfhfc-code", settings ).codemirror.getInputField();
+	area.setAttribute( "role", "textbox" );
+	area.setAttribute( "aria-multiline", "true" );
+	area.setAttribute( "aria-label", "Code" );
+	area.setAttribute( "aria-describedby", "perfhfc-trust" );
+} );';
+
 	const MESSAGES = array(
 		'saved'        => 'Snippet saved.',
 		'unchanged'    => 'No changes to save.',
@@ -104,7 +136,7 @@ final class Screen {
 		if ( in_array( self::view(), array( 'add', 'edit' ), true ) && Permissions::can_edit() ) {
 			$settings = wp_enqueue_code_editor( array( 'type' => 'text/html' ) );
 			if ( false !== $settings ) {
-				wp_add_inline_script( 'code-editor', sprintf( 'jQuery( function () { wp.codeEditor.initialize( "perfhfc-code", %s ); } );', wp_json_encode( $settings ) ) );
+				wp_add_inline_script( 'code-editor', sprintf( self::EDITOR_JS, wp_json_encode( $settings ) ) );
 			}
 		}
 	}
