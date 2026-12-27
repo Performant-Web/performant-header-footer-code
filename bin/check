@@ -299,16 +299,15 @@ check_budget() {
 	fi
 	# shellcheck disable=SC2016 # expands inside the stack
 	step budget budget.log 'set -e
-		exec 3>&1
 		w() { runuser -u www-data -- wp "$@"; }
 		net=""; [ "$(w eval "echo is_multisite() ? 1 : 0;")" = 1 ] && net=--network
 		queries() {
 			rows=$(w profile stage --fields=stage,query_count --format=csv)
-			echo "$rows" >&3
+			echo "$rows" >&2
 			echo "$rows" | awk -F, "NR > 1 { s += \$2 } END { print s + 0 }"
 		}
-		lower() { a=$(queries); b=$(queries); [ "$a" -le "$b" ] && echo "$a" || echo "$b"; }
-		hooks() { w profile hook --all --spotlight --fields=callback,location,query_count --format=csv >&3; }
+		lower() { echo "# load: $1" >&2; a=$(queries); b=$(queries); [ "$a" -le "$b" ] && echo "$a" || echo "$b"; }
+		hooks() { echo "# hooks: $1" >&2; w profile hook --all --spotlight --fields=callback,location,query_count --format=csv >&2; }
 		as=action_scheduler_migration_status
 		had=0; start=$(w option get $as 2>/dev/null) && had=1
 		restore() {
@@ -316,14 +315,14 @@ check_budget() {
 			if [ "$had" = 1 ]; then w option update $as "$start" --quiet; else w option delete $as --quiet >/dev/null 2>&1 || true; fi
 		}
 		trap restore EXIT
-		settle() { w option update $as complete --quiet; w cron event run --due-now --quiet >/dev/null 2>&1 || true; queries >/dev/null; }
-		settle
-		on=$(lower)
-		hooks
+		settle() { echo "# warm-up: $1" >&2; w option update $as complete --quiet; w cron event run --due-now --quiet >/dev/null 2>&1 || true; queries >/dev/null; }
+		settle active
+		on=$(lower active)
+		hooks active
 		w plugin deactivate performant-header-footer-code $net --quiet
-		settle
-		off=$(lower)
-		hooks
+		settle inactive
+		off=$(lower inactive)
+		hooks inactive
 		echo "front-end queries: active $on, inactive $off"
 		[ "$on" -le "$off" ]'
 	line="$(grep -m1 '^front-end queries:' "$LOGS/budget.log" || tail -n1 "$LOGS/budget.log")"
