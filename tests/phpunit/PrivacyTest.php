@@ -238,8 +238,7 @@ class PrivacyTest extends WP_UnitTestCase {
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		require_once ABSPATH . 'wp-admin/includes/class-wp-privacy-policy-content.php';
 		set_current_screen( 'dashboard' );
-		$content = new \ReflectionProperty( \WP_Privacy_Policy_Content::class, 'policy_content' );
-		$content->setAccessible( true );
+		$content  = perfhfc_accessible( new \ReflectionProperty( \WP_Privacy_Policy_Content::class, 'policy_content' ) );
 		$previous = $content->getValue();
 		$content->setValue( null, array() );
 		// Only ours runs: wp_add_privacy_policy_content() refuses to work outside admin_init. The test case restores hooks.
