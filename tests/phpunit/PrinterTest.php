@@ -105,8 +105,7 @@ class PrinterTest extends WP_UnitTestCase {
 	}
 
 	public function test_boot_adds_no_template_redirect_when_no_snippet_is_on() {
-		$booted = new ReflectionProperty( Plugin::class, 'booted' );
-		$booted->setAccessible( true );
+		$booted = perfhfc_accessible( new ReflectionProperty( Plugin::class, 'booted' ) );
 		remove_action( 'template_redirect', array( Printer::class, 'prepare' ) );
 
 		update_option( 'perfhfc_front', array( 'on' => 0 ) );
